@@ -379,23 +379,22 @@ export function AIWorkspace() {
 
   const workspaceEntered = phase === "entering" || phase === "active"
 
-  // 暗幕与初始几何帧就绪标记：挂载后 16ms 置为 true；因为 intro 阶段已提前挂载 1120ms，
-  // 当 intro -> entering 切换时无需再次延迟 16ms，直接与 AIIntro.portalActive 同帧零延迟启动扩展！
+  // 仅在 intro 时建立初始几何帧，削弱动画时直接显示工作台。
   const [dimReady, setDimReady] = useState(false)
   useEffect(() => {
-    if (mounted) {
-      const t = window.setTimeout(() => setDimReady(true), 16)
-      return () => window.clearTimeout(t)
+    if (!mounted) {
+      setDimReady(false)
+      return
     }
-    setDimReady(false)
+    const frame = requestAnimationFrame(() => setDimReady(true))
+    return () => cancelAnimationFrame(frame)
   }, [mounted])
 
-  const shown = workspaceEntered && dimReady
+  const shown = workspaceEntered && (dimReady || phase === "active")
 
   // 空间门重叠交接：entering 开始后的前 PORTAL_OVERLAP_MS 毫秒继续保留 AIIntro，
   // 使其扩张的卡片外框与中间主卡片无缝对齐并在完全展开后平滑隐退
   const [portalOverlap, setPortalOverlap] = useState(false)
-  const workspaceRootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (phase === "intro" || phase === "dimming") {
       setPortalOverlap(true)
@@ -407,49 +406,6 @@ export function AIWorkspace() {
       return () => window.clearTimeout(t)
     }
     setPortalOverlap(false)
-  }, [phase])
-
-  // 仅在无头自动化环境（navigator.webdriver）下补偿软件光栅化时间轴，真机浏览器完全交由原生 GPU 合成器以 60/120fps 运行
-  useEffect(() => {
-    if (phase !== "entering" && phase !== "exiting") return
-    const isWebDriver = typeof navigator !== "undefined" && navigator.webdriver === true
-    if (!isWebDriver) return
-    let rafId = 0
-    const animBirthMap = new WeakMap<Animation, number>()
-    const sync = (now: number) => {
-      const root = workspaceRootRef.current
-      if (root && typeof root.getAnimations === "function") {
-        for (const anim of root.getAnimations({ subtree: true })) {
-          const timing = anim.effect?.getTiming()
-          if (timing?.iterations === Infinity) continue
-          let birth = animBirthMap.get(anim)
-          if (birth === undefined) {
-            const initialCur = typeof anim.currentTime === "number" ? anim.currentTime : 0
-            birth = now - Math.max(0, initialCur)
-            animBirthMap.set(anim, birth)
-          }
-          const elapsed = Math.max(0, now - birth)
-          const cur = anim.currentTime
-          if (cur === null || (typeof cur === "number" && cur < elapsed - 24)) {
-            try {
-              anim.currentTime = elapsed
-            } catch {
-              // 忽略只读时间轴异常
-            }
-          }
-        }
-      }
-    }
-    const loop = (now: number) => {
-      sync(now)
-      rafId = window.requestAnimationFrame(loop)
-    }
-    rafId = window.requestAnimationFrame(loop)
-    const intervalId = window.setInterval(() => sync(performance.now()), 16)
-    return () => {
-      window.cancelAnimationFrame(rafId)
-      window.clearInterval(intervalId)
-    }
   }, [phase])
 
   const exiting = phase === "exiting"
@@ -486,12 +442,12 @@ export function AIWorkspace() {
   // 最近调用跟随当前会话：新会话从空开始，切回旧会话恢复它自己的调用记录
   const recentCalls = useMemo(() => collectRecentCalls(active), [active])
 
-  // 进入后聚焦输入框；退出时清理定时器
+  // 输入只依赖会话和配置就绪，不等动画完成；退出时清理定时器。
   useEffect(() => {
-    if (phase === "active") {
-      const t = setTimeout(() => inputRef.current?.focus(), 120)
-      return () => clearTimeout(t)
-    }
+    if (workspaceEntered && historyReady && cfg.enabled) inputRef.current?.focus({ preventScroll: true })
+  }, [workspaceEntered, historyReady, cfg.enabled])
+
+  useEffect(() => {
     if (phase === "closed") {
       timersRef.current.forEach(clearTimeout)
       timersRef.current = []
@@ -1020,12 +976,13 @@ export function AIWorkspace() {
 
   return (
     <div
-      ref={workspaceRootRef}
+      inert={exiting}
       role="dialog"
       aria-modal="true"
       aria-label="AI Mode"
       className="fixed inset-0 z-50"
       style={{
+        pointerEvents: exiting ? "none" : undefined,
         // 铺垫与开场阶段：暗幕从透明平滑压暗至深空底并保持到工作台阶段，仅在退出时还原透明
         backgroundColor: !dimReady || exiting
           ? "rgba(8, 10, 16, 0)"
@@ -1037,7 +994,7 @@ export function AIWorkspace() {
                 ? "rgba(8, 10, 16, 0.88)"
                 : "rgba(8, 10, 16, 0)",
         transition: exiting
-          ? "background-color 380ms ease-in"
+          ? "background-color 240ms ease-out"
           : "background-color 420ms cubic-bezier(0.16, 1, 0.3, 1)",
       }}
     >
@@ -1047,14 +1004,14 @@ export function AIWorkspace() {
         className="pointer-events-none absolute inset-0"
         style={{
           opacity: shown && !inIntro ? 1 : 0,
-          transition: "opacity 1000ms ease",
+          transition: "opacity 300ms ease",
           background: "color-mix(in oklab, oklch(0.09 0.01 255) 62%, transparent)",
         }}
       />
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{ opacity: shown && !inIntro ? 1 : 0, transition: "opacity 1400ms ease" }}
+        style={{ opacity: shown && !inIntro ? 1 : 0, transition: "opacity 350ms ease" }}
       >
         {/* 克制的三处暗房环境冷光：冰蓝 / 钛银 / 冷灰蓝，避免霓虹感 */}
         <span
@@ -1101,7 +1058,7 @@ export function AIWorkspace() {
           opacity: shown || inIntro ? 0.85 : 0,
           background:
             "linear-gradient(to right, transparent, rgba(147, 197, 253, 0.35) 26%, rgba(248, 250, 252, 0.78) 50%, rgba(147, 197, 253, 0.35) 74%, transparent)",
-          transition: "width 760ms cubic-bezier(0.16, 1, 0.3, 1), opacity 360ms ease",
+          transition: "width 280ms cubic-bezier(0.16, 1, 0.3, 1), opacity 360ms ease",
         }}
       />
       <span
@@ -1112,7 +1069,7 @@ export function AIWorkspace() {
           opacity: shown ? 0.45 : 0,
           background:
             "linear-gradient(to right, transparent, rgba(148, 163, 184, 0.25) 30%, rgba(226, 232, 240, 0.55) 50%, rgba(148, 163, 184, 0.25) 70%, transparent)",
-          transition: "width 860ms cubic-bezier(0.16, 1, 0.3, 1) 80ms, opacity 420ms ease 80ms",
+          transition: "width 280ms cubic-bezier(0.16, 1, 0.3, 1) 80ms, opacity 280ms ease 80ms",
         }}
       />
 
@@ -1414,7 +1371,7 @@ export function AIWorkspace() {
                 )}
                 style={{
                   transition:
-                    "border-color 700ms cubic-bezier(0.22,1,0.36,1), box-shadow 700ms cubic-bezier(0.22,1,0.36,1)",
+                    "border-color 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1)",
                 }}
                 onDragOver={(event) => {
                   if (cfg.enabled && !busy && event.dataTransfer.types.includes("Files")) event.preventDefault()
@@ -1430,7 +1387,7 @@ export function AIWorkspace() {
                 <div
                   aria-hidden
                   className="pointer-events-none absolute inset-0 rounded-2xl"
-                  style={{ opacity: busy ? 1 : 0, transition: "opacity 1200ms ease" }}
+                  style={{ opacity: busy ? 1 : 0, transition: "opacity 260ms ease" }}
                 >
                   <BorderBeam
                     glow
@@ -1461,7 +1418,7 @@ export function AIWorkspace() {
                         : inputRisk === "warn"
                           ? "0 0 28px -7px rgba(245,158,11,0.5), inset 0 0 16px -10px rgba(245,158,11,0.4)"
                           : "0 0 24px -8px rgba(96,165,250,0.28), inset 0 0 14px -10px rgba(96,165,250,0.18)",
-                    transition: "box-shadow 1200ms ease, opacity 500ms ease",
+                    transition: "box-shadow 260ms ease, opacity 220ms ease",
                   }}
                 />
                 {/* 顶部：@ 引用与图片附件 */}
@@ -1982,7 +1939,7 @@ function AssistantBubble({
       ) : null}
 
       {waitingApprovals.length > 0 ? (
-        <AutoHeight appear duration={reduceMotion ? 0 : 320}>
+        <AutoHeight appear duration={reduceMotion ? 0 : 220}>
           <div className="ml-9 flex flex-col gap-2">
             {waitingApprovals.map((step) => (
               <ToolApprovalCard

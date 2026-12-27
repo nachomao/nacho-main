@@ -16,28 +16,27 @@ export type AIOriginPoint = {
 /**
  * AI Mode 切入与退场时序（毫秒）：
  * - 点击后立即进入 intro（0ms 零黑屏等待），底层景深后退、暗房压暗与中心光学陀螺仪同步启动
- * - 1380ms 切入 portal 阶段并交接给 entering，光学取景框直接外扩为三栏工作台边界
- * - 1900ms 完全卸载开场叠层
+ * - 入场交接与三栏展开合计不超过 600ms，和会话读取、模型调用完全独立。
  */
 export const AI_MODE_TIMING = {
   /** Stage 1 -> Stage 2：起点光学脉冲抵达中心，双轴干涉环与游标刻度点亮 */
-  HELIX_START_MS: 120,
+  HELIX_START_MS: 16,
   /** Stage 2 -> Stage 3：四角光学取景锚点（KERNEL/SKILL/MCP/PLUGIN）与宽银幕光束锁定 */
-  LOCK_START_MS: 420,
+  LOCK_START_MS: 85,
   /** Stage 3 -> Stage 4：光学卡片模拟加载完成（100% READY），卡片不消失而是直接开始向四周扩展至中间卡片大小 */
-  PORTAL_HANDOFF_MS: 1120,
+  PORTAL_HANDOFF_MS: 160,
   /** 动画卡片向四周扩展至中间卡片大小的持续时长（ms） */
-  CARD_EXPAND_MS: 680,
+  CARD_EXPAND_MS: 280,
   /** 卡片扩展、原内容模糊渐隐与外框交接的重叠时长（ms，待中卡完全展开后再隐退叠层边框） */
-  PORTAL_OVERLAP_MS: 880,
+  PORTAL_OVERLAP_MS: 360,
   /** 左侧卡片（会话/能力）从左侧切入的起始延迟（ms） */
-  LEFT_CARD_DELAY_MS: 420,
+  LEFT_CARD_DELAY_MS: 40,
   /** 右侧卡片（执行遥测）紧随左卡之后从右侧切入的起始延迟（ms） */
-  RIGHT_CARD_DELAY_MS: 580,
+  RIGHT_CARD_DELAY_MS: 80,
   /** 工作台三栏（中卡扩展 + 新内容模糊渐显 + 左右卡逐一切入）完全展开就位耗时 */
-  WORKSPACE_ENTER_MS: 1240,
+  WORKSPACE_ENTER_MS: 400,
   /** 退出收拢耗时 */
-  WORKSPACE_EXIT_MS: 420,
+  WORKSPACE_EXIT_MS: 250,
 } as const
 
 /**
@@ -189,9 +188,9 @@ export function computeIntroCardContentBlurMotion(expanding: boolean): {
   if (expanding) {
     return {
       opacity: 0,
-      filter: "blur(20px)",
-      transform: "scale(1.08)",
-      transition: `opacity 380ms ${easeBlurOut}, filter 420ms ${easeBlurOut}, transform 480ms ${easeMorph}`,
+      filter: "blur(3px)",
+      transform: "scale(1.025)",
+      transition: `opacity 140ms ${easeBlurOut}, filter 160ms ${easeBlurOut}, transform 180ms ${easeMorph}`,
     }
   }
   return {
@@ -204,8 +203,8 @@ export function computeIntroCardContentBlurMotion(expanding: boolean): {
 
 /**
  * 计算中间卡片内部新内容在卡片扩展过程中的「模糊渐显」过渡样式：
- * - 初始收拢在扩展卡片中心区域（scale 0.86 + 24px 光学高斯模糊 + 全透明）
- * - 待原加载内容模糊退场、卡片向四周推开时（140ms 延迟），以 720ms 柔和光学对焦曲线从模糊渐显至清晰
+ * - 初始收拢在扩展卡片中心区域（scale 0.985 + 3px 光学高斯模糊 + 全透明）
+ * - 待原加载内容模糊退场、卡片向四周推开时，以短促的 柔和光学对焦曲线从模糊渐显至清晰
  */
 export function computeCenterContentBlurMotion(
   shown: boolean,
@@ -219,22 +218,22 @@ export function computeCenterContentBlurMotion(
 } {
   const easeFocus = "cubic-bezier(0.25, 0.85, 0.35, 1)"
   const easeMorph = "cubic-bezier(0.22, 1, 0.36, 1)"
-  const easeIn = "cubic-bezier(0.4, 0, 0.8, 1)"
+  const easeIn = "cubic-bezier(0.22, 1, 0.36, 1)"
 
   if (exiting) {
     return {
       opacity: 0,
-      filter: "blur(16px)",
+      filter: "blur(3px)",
       transform: "scale(0.95) translate3d(0, 8px, 0)",
-      transition: `opacity 260ms ${easeIn}, filter 280ms ${easeIn}, transform 320ms ${easeIn}`,
+      transition: `opacity 210ms ${easeIn}, filter 210ms ${easeIn}, transform 210ms ${easeIn}`,
     }
   }
 
   if (!shown) {
     return {
       opacity: 0,
-      filter: "blur(24px)",
-      transform: "scale(0.86) translate3d(0, 10px, 0)",
+      filter: "blur(3px)",
+      transform: "scale(0.985) translate3d(0, 10px, 0)",
       transition: "none",
     }
   }
@@ -252,7 +251,7 @@ export function computeCenterContentBlurMotion(
     opacity: 1,
     filter: "blur(0px)",
     transform: "scale(1) translate3d(0, 0, 0)",
-    transition: `opacity 640ms ${easeFocus} 140ms, filter 720ms ${easeFocus} 140ms, transform 700ms ${easeMorph} 120ms`,
+    transition: `opacity 200ms ${easeFocus} 25ms, filter 220ms ${easeFocus} 25ms, transform 240ms ${easeMorph}`,
   }
 }
 
@@ -273,22 +272,22 @@ export function computeCenterZoneBlurMotion(
 } {
   const easeFocus = "cubic-bezier(0.25, 0.85, 0.35, 1)"
   const easeMorph = "cubic-bezier(0.22, 1, 0.36, 1)"
-  const easeIn = "cubic-bezier(0.4, 0, 0.8, 1)"
+  const easeIn = "cubic-bezier(0.22, 1, 0.36, 1)"
 
   if (exiting) {
-    const exitY = zone === "header" ? 20 : zone === "footer" ? -20 : 6
+    const exitY = zone === "header" ? 6 : zone === "footer" ? -6 : 3
     return {
       opacity: 0,
-      filter: "blur(12px)",
+      filter: "blur(3px)",
       transform: `translate3d(0, ${exitY}px, 0) scale(0.96)`,
-      transition: `opacity 240ms ${easeIn}, filter 260ms ${easeIn}, transform 280ms ${easeIn}`,
+      transition: `opacity 210ms ${easeIn}, filter 210ms ${easeIn}, transform 210ms ${easeIn}`,
     }
   }
 
   if (!shown) {
-    const startY = zone === "header" ? 56 : zone === "footer" ? -56 : 12
-    const startScale = zone === "body" ? 0.9 : 0.94
-    const startBlur = zone === "body" ? 18 : 14
+    const startY = zone === "header" ? 10 : zone === "footer" ? -10 : 4
+    const startScale = zone === "body" ? 0.98 : 0.99
+    const startBlur = zone === "body" ? 2 : 3
     return {
       opacity: 0,
       filter: `blur(${startBlur}px)`,
@@ -306,20 +305,20 @@ export function computeCenterZoneBlurMotion(
     }
   }
 
-  const delay = zone === "body" ? 150 : zone === "header" ? 190 : 230
+  const delay = zone === "body" ? 20 : zone === "header" ? 40 : 60
   return {
     opacity: 1,
     filter: "blur(0px)",
     transform: "translate3d(0, 0, 0) scale(1)",
-    transition: `opacity 600ms ${easeFocus} ${delay}ms, filter 680ms ${easeFocus} ${delay}ms, transform 660ms ${easeMorph} ${delay}ms`,
+    transition: `opacity 240ms ${easeFocus} ${delay}ms, filter 240ms ${easeFocus} ${delay}ms, transform 240ms ${easeMorph} ${delay}ms`,
   }
 }
 
 /**
  * 计算三栏工作台各区域在切入/激活/退出态下的空间变换样式：
  * - center：中栏主对话台直接由中央加载卡片向四周扩展生成（clip-path inset -> 0，与加载卡片使用完全一致的 680ms 曲线）
- * - left：左栏会话与能力面板在中间卡片扩展展开后，率先从左侧切入（translate3d(-88px -> 0)）
- * - right：右栏执行遥测面板紧随左栏之后，从右侧逐一切入（translate3d(88px -> 0)）
+ * - left：左栏会话与能力面板在中间卡片扩展展开后，率先从左侧切入（translate3d(-18px -> 0)）
+ * - right：右栏执行遥测面板紧随左栏之后，从右侧逐一切入（translate3d(18px -> 0)）
  */
 export function computeWorkspaceColumnMotion(
   vector: "left" | "center" | "right",
@@ -335,7 +334,7 @@ export function computeWorkspaceColumnMotion(
 } {
   const EASE_MORPH = "cubic-bezier(0.22, 1, 0.36, 1)"
   const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"
-  const EASE_IN = "cubic-bezier(0.4, 0, 0.8, 1)"
+  const EASE_IN = "cubic-bezier(0.22, 1, 0.36, 1)"
   const insetX = centerMorph?.insetX ?? 244
   const insetY = centerMorph?.insetY ?? 302
 
@@ -344,9 +343,9 @@ export function computeWorkspaceColumnMotion(
       return {
         opacity: 0,
         transform: "translate3d(0, 10px, 0) scale(0.95)",
-        filter: "blur(12px)",
+        filter: "blur(3px)",
         clipPath: "inset(0px 0px round 16px)",
-        transition: `opacity 320ms ${EASE_IN}, transform 380ms ${EASE_IN}, filter 320ms ${EASE_IN}`,
+        transition: `opacity 210ms ${EASE_IN}, transform 210ms ${EASE_IN}, filter 210ms ${EASE_IN}`,
       }
     }
     if (shown) {
@@ -369,16 +368,16 @@ export function computeWorkspaceColumnMotion(
 
   // 左右两侧卡片：从左、右侧外部逐一切入
   const delayIn = vector === "left" ? AI_MODE_TIMING.LEFT_CARD_DELAY_MS : AI_MODE_TIMING.RIGHT_CARD_DELAY_MS
-  const delayOut = vector === "right" ? 0 : 45
-  const enterOffsetX = vector === "left" ? -88 : 88
-  const exitOffsetX = vector === "left" ? -56 : 56
+  const delayOut = vector === "right" ? 0 : 20
+  const enterOffsetX = vector === "left" ? -18 : 18
+  const exitOffsetX = vector === "left" ? -12 : 12
 
   if (exiting) {
     return {
       opacity: 0,
       transform: `translate3d(${exitOffsetX}px, 0, 0) scale(0.96)`,
-      filter: "blur(8px)",
-      transition: `opacity 300ms ${EASE_IN} ${delayOut}ms, transform 360ms ${EASE_IN} ${delayOut}ms, filter 300ms ${EASE_IN} ${delayOut}ms`,
+      filter: "blur(3px)",
+      transition: `opacity 210ms ${EASE_IN} ${delayOut}ms, transform 210ms ${EASE_IN} ${delayOut}ms, filter 210ms ${EASE_IN} ${delayOut}ms`,
     }
   }
 
@@ -387,14 +386,14 @@ export function computeWorkspaceColumnMotion(
       opacity: 1,
       transform: "translate3d(0, 0, 0) scale(1)",
       filter: "blur(0px)",
-      transition: `opacity 520ms ${EASE_OUT} ${delayIn}ms, transform 620ms ${EASE_MORPH} ${delayIn}ms, filter 540ms ${EASE_OUT} ${delayIn}ms`,
+      transition: `opacity 280ms ${EASE_OUT} ${delayIn}ms, transform 280ms ${EASE_MORPH} ${delayIn}ms, filter 280ms ${EASE_OUT} ${delayIn}ms`,
     }
   }
 
   return {
     opacity: 0,
     transform: `translate3d(${enterOffsetX}px, 0, 0) scale(0.97)`,
-    filter: "blur(12px)",
+    filter: "blur(3px)",
     transition: "none",
   }
 }

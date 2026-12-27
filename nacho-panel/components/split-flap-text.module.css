@@ -105,9 +105,3 @@
     filter: brightness(1);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .flap {
-    animation: none;
-  }
-}

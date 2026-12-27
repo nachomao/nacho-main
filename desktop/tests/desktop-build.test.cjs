@@ -23,17 +23,18 @@ test("staged desktop runtime contains only the panel runtime", () => {
   assert.equal(opencodeBinary.length, opencodeLock.binary.size)
   assert.equal(crypto.createHash("sha256").update(opencodeBinary).digest("hex"), opencodeLock.binary.sha256)
   assert.ok(fs.existsSync(path.join(appDir, "updates.cjs")))
+  assert.ok(fs.existsSync(path.join(appDir, "tuf-trust.cjs")))
   assert.ok(fs.existsSync(path.join(appDir, "github-download.cjs")))
   assert.ok(fs.existsSync(path.join(appDir, "panel", "panel-runner.cjs")))
   assert.ok(fs.existsSync(path.join(appDir, "panel", "server.js")))
   assert.ok(fs.existsSync(path.join(appDir, "panel-deps", "next", "package.json")))
   assert.equal(fs.existsSync(path.join(appDir, "server")), false)
   assert.equal(fs.existsSync(path.join(appDir, "client")), false)
-  const source = path.join(appDir, "update-source.json")
-  if (process.env.NACHO_UPDATE_ORIGIN) {
-    assert.deepEqual(JSON.parse(fs.readFileSync(source, "utf8")), { origin: process.env.NACHO_UPDATE_ORIGIN })
+  const { PINNED_ROOT_FILE, assertStagedRoot } = require("../src/tuf-trust.cjs")
+  if (process.env.NACHO_TUF_ROOT_FILE) {
+    assert.equal(assertStagedRoot(appDir).digest, process.env.NACHO_TUF_ROOT_SHA256.toLowerCase())
   } else {
-    assert.equal(fs.existsSync(source), false)
+    assert.equal(fs.existsSync(path.join(appDir, PINNED_ROOT_FILE)), false)
   }
 })
 

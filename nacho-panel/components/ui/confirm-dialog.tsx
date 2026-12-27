@@ -1,5 +1,6 @@
 "use client"
 
+import { motionMs } from "@/lib/motion-timing"
 import { isReducedMotion } from "@/lib/motion-preference"
 
 
@@ -77,10 +78,10 @@ const ConfirmContext = createContext<ConfirmApi | null>(null)
  */
 
 /** 单次翻转时长；正反面共用，保证始终共面 */
-const FLIP_MS = 520
+const FLIP_MS = motionMs.overlayIn
 
 /** 确认后卡片通常随即被移除，回翻整体加速 */
-const ACCEPT_SPEED = 0.6
+const ACCEPT_SPEED = 0.8
 
 /** 翻转用对称 easeInOut，接近真实卡片被手指拨转的手感 */
 const EASE_FLIP = "cubic-bezier(0.66, 0, 0.34, 1)"
@@ -94,10 +95,10 @@ const MID_SCALE = 0.94
 const MID_BRIGHTNESS = 0.72
 
 /** 背面内容在交接完成后补一段渐显，避免边缘出现硬切 */
-const CONTENT_FADE = { delay: 300, duration: 200 }
+const CONTENT_FADE = { delay: FLIP_MS / 2, duration: FLIP_MS / 2 }
 
 /** 居中回退形态的退场时长，与 animate-dropdown-out 对齐 */
-const CENTERED_OUT_MS = 130
+const CENTERED_OUT_MS = motionMs.overlayOut
 
 type Geometry = {
   /** 卡片静止状态相对视口的位置 */
@@ -306,6 +307,7 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
 
       // 居中回退形态：交给 CSS 退场动画
       if (!surface || !dialog || !content || !geo) {
+        if (prefersReducedMotion()) return finish()
         setCenteredClosing(true)
         closeTimer.current = window.setTimeout(finish, CENTERED_OUT_MS)
         return
@@ -406,6 +408,7 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
     }
 
     if (prefersReducedMotion()) {
+      content.style.pointerEvents = "auto"
       dialog.style.transform = flipAt(0, 1)
       content.style.opacity = "1"
       surface.style.visibility = "hidden"
@@ -413,6 +416,8 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
       return
     }
 
+    content.style.pointerEvents = "auto"
+    focusTarget()
     const timing = { duration: FLIP_MS, easing: EASE_FLIP }
 
     // 正面：卡片本体转出视野
@@ -429,7 +434,6 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
         dialog.style.willChange = "auto"
         // 翻转结束后正面已完全背对镜头，直接隐藏省下持续的合成开销
         surface.style.visibility = "hidden"
-        focusTarget()
       })
       .catch(() => {
         /* 动画被取消（提前关闭），无需处理 */
@@ -474,14 +478,14 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [pending, settle])
 
-  /* morph 由弹出层自己处理 Esc；展开落位后再把焦点交给确认按钮 */
+  /* morph 由弹出层自己处理 Esc；下一帧把焦点交给确认按钮 */
   useEffect(() => {
     if (!morphOpen || !pending) return
-    const timer = window.setTimeout(() => {
+    const timer = window.requestAnimationFrame(() => {
       const target = pending.kind === "prompt" ? inputRef.current : confirmRef.current
       target?.focus({ preventScroll: true })
-    }, 480)
-    return () => window.clearTimeout(timer)
+    })
+    return () => window.cancelAnimationFrame(timer)
   }, [morphOpen, pending])
 
   /* 真实按钮由弹层里的 face 接手，避免按钮留在原地与形变卡片同时可见 */

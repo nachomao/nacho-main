@@ -51,7 +51,11 @@ test("头像步骤使用中性描边按钮，并保留上传、中文输入保�
   assert.match(source, /onChange=\{handleUpload\}/)
   assert.match(source, /setCustomAvatar\(customUrl\)/)
   assert.match(source, /animate-avatar-pop/)
-  assert.match(source, /filter 700ms ease/)
+  for (const screen of ["name", "avatar"]) {
+    const transition = source.split(`filter: screen === "${screen}"`)[1]?.split("pointerEvents:")[0]
+    assert.ok(transition)
+    assert.match(transition, /transform var\(--motion-tab\).*filter var\(--motion-tab\) ease/)
+  }
   assert.match(source, /!e\.nativeEvent\.isComposing && e\.keyCode !== 229/)
   assert.match(source, /inert=\{screen !== "name"\}/)
   assert.match(source, /inert=\{screen !== "avatar"\}/)

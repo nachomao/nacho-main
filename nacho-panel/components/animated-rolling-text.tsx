@@ -13,21 +13,21 @@ import { AnimatePresence, motion } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useMotionPreference } from "@/lib/motion-preference"
 
-const ROLL_INITIAL = { y: "75%", opacity: 0, filter: "blur(6px)" }
+const ROLL_INITIAL = { y: "75%", opacity: 0, filter: "blur(2px)" }
 const ROLL_ANIMATE = { y: "0%", opacity: 1, filter: "blur(0px)" }
-const ROLL_EXIT = { y: "-75%", opacity: 0, filter: "blur(6px)" }
+const ROLL_EXIT = { y: "-75%", opacity: 0, filter: "blur(2px)" }
 
 /* y 轴使用欠阻尼弹簧：向上冲过头后自然回弹；透明度与模糊单独用 0.2s easeOut 收尾，
    避免回弹阶段出现闪烁。 */
 const ROLL_TRANSITION = {
-  y: { type: "spring", stiffness: 380, damping: 22, mass: 0.8 },
+  y: { type: "spring", duration: 0.26, bounce: 0.12 },
   opacity: { duration: 0.2, ease: "easeOut" },
   filter: { duration: 0.2, ease: "easeOut" },
 } as const
 
-const FADE_INITIAL = { opacity: 0, filter: "blur(6px)" }
+const FADE_INITIAL = { opacity: 0, filter: "blur(2px)" }
 const FADE_ANIMATE = { opacity: 1, filter: "blur(0px)" }
-const FADE_EXIT = { opacity: 0, filter: "blur(6px)" }
+const FADE_EXIT = { opacity: 0, filter: "blur(2px)" }
 const FADE_TRANSITION = { duration: 0.24, ease: "easeOut" } as const
 
 const DIGIT = /^\d$/

@@ -5,6 +5,7 @@ const net = require("node:net")
 const path = require("node:path")
 const fs = require("node:fs")
 const { createUpdater, CHECK_INTERVAL_MS } = require("./updates.cjs")
+const { createOfficialTufFactory } = require("./tuf-trust.cjs")
 const { compareVersions } = require("./release-manifest.cjs")
 const { createConnectionStore, registerConnectionIpc } = require("./connection-store.cjs")
 const { configureConnectionContext } = require("./connection-context.cjs")
@@ -63,6 +64,10 @@ function publishUpdateCheck(result) {
 
 const updates = createUpdater(app, {
   dataDirectory: connectionPaths.dataDirectory,
+  tufClientFactory: createOfficialTufFactory({
+    appDir: __dirname,
+    cacheDir: path.join(connectionPaths.dataDirectory, "updates-tuf"),
+  }),
   ageResources: path.join(app.isPackaged ? process.resourcesPath : __dirname, "age"),
   safeStorage,
   applyLocal: applyLocalUpdate,

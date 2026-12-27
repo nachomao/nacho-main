@@ -24,16 +24,14 @@ function createReleaseHttp({
   fetcher = (...args) => fetch(...args),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
-  async function request(raw, type, signal) {
-    const hosts = type === "api" ? new Set(["api.github.com"]) : ASSET_HOSTS
-    let url = githubUrl(raw, new Set([type === "api" ? "api.github.com" : "github.com"]))
+  async function request(raw, signal) {
+    let url = githubUrl(raw, new Set(["github.com"]))
     for (let hops = 0; hops <= 3; hops++) {
       let response
       try {
         response = await fetcher(url.href, {
           method: "GET", credentials: "omit", redirect: "manual", cache: "no-store", signal,
-          headers: { "User-Agent": "NachoPanel", Accept: type === "api" ? "application/vnd.github+json" : "application/octet-stream",
-            ...(type === "api" ? { "X-GitHub-Api-Version": "2022-11-28" } : {}) },
+          headers: { "User-Agent": "NachoPanel", Accept: "application/octet-stream" },
         })
       } catch {
         throw new ReleaseNetworkError("GitHub 发布网络不可用或连接超时")
@@ -41,9 +39,9 @@ function createReleaseHttp({
       if (REDIRECTS.has(response.status)) {
         const location = response.headers.get("location")
         await response.body?.cancel().catch(() => {})
-        // API 仓库更名/转移不能悄悄重定向到另一个来源。只允许制品走 GitHub CDN。
-        if (type !== "asset" || !location) throw new Error("GitHub 发布 API 返回未授权跳转")
-        url = githubUrl(new URL(location, url), hosts)
+        // 只允许制品走 GitHub CDN。
+        if (!location) throw new Error("GitHub 制品跳转缺少 Location")
+        url = githubUrl(new URL(location, url), ASSET_HOSTS)
         continue
       }
       if (response.ok && response.status === 200 && response.body) return response
@@ -76,39 +74,13 @@ function createReleaseHttp({
     }
   }
 
-  function read(raw, { type = "asset", maximum, exact, signal }) {
-    return retry(async () => {
-      const deadline = AbortSignal.timeout(12_000)
-      const response = await request(raw, type, signal ? AbortSignal.any([signal, deadline]) : deadline)
-      let size = 0
-      const buffers = []
-      try {
-        enforceLength(response, maximum, exact)
-        try {
-          for await (const chunk of response.body) {
-            size += chunk.length
-            if (size > maximum) throw new Error("GitHub 发布制品大小超过限制")
-            buffers.push(Buffer.from(chunk))
-          }
-        } catch (error) {
-          if (error.name === "AbortError" || error instanceof TypeError) throw new ReleaseNetworkError("GitHub 发布响应中断或超时")
-          throw error
-        }
-        if (!size || (exact !== undefined && size !== exact)) throw new Error("GitHub 发布制品大小不符")
-        return Buffer.concat(buffers)
-      } finally {
-        if (!response.body.locked) await response.body.cancel().catch(() => {})
-      }
-    })
-  }
-
   function download(raw, destination, asset, { onPhase, onProgress, signal } = {}) {
     return retry(async () => {
       const deadline = AbortSignal.timeout(10 * 60_000)
       const combined = signal ? AbortSignal.any([signal, deadline]) : deadline
       let complete = false
       try {
-        const response = await request(raw, "asset", combined)
+        const response = await request(raw, combined)
         try { enforceLength(response, asset.sizeBytes, asset.sizeBytes) } catch (error) {
           await response.body.cancel().catch(() => {})
           throw error
@@ -144,7 +116,7 @@ function createReleaseHttp({
     })
   }
 
-  return { read, download }
+  return { download }
 }
 
 module.exports = { createReleaseHttp, ReleaseNetworkError, ReleaseMissingError }

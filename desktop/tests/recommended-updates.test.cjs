@@ -49,7 +49,7 @@ test("失败、离线缓存或尚未放行不伪装为新结果", async (t) => {
   assert.equal((await f.updater.check()).components.server.status, "locked")
   assert.equal(f.calls.length, 2)
 })
-test("并发手动检查合并到同一次 GitHub 请求", async (t) => {
+test("并发手动检查合并到同一次更新服务器同步", async (t) => {
   let finish
   const f = setup(t, () => new Promise(resolve => { finish = resolve }))
   const a = f.updater.check(true), b = f.updater.check(true)

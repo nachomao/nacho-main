@@ -12,10 +12,10 @@ test("逐位滚动以 index 作外层 key、字符作内层 key，并使用 popL
 })
 
 test("数字进出场使用 iOS 数值过渡的位移、模糊与弹簧参数", () => {
-  assert.match(source, /y: "75%", opacity: 0, filter: "blur\(6px\)"/)
+  assert.match(source, /y: "75%", opacity: 0, filter: "blur\(2px\)"/)
   assert.match(source, /y: "0%", opacity: 1, filter: "blur\(0px\)"/)
-  assert.match(source, /y: "-75%", opacity: 0, filter: "blur\(6px\)"/)
-  assert.match(source, /type: "spring", stiffness: 380, damping: 22, mass: 0\.8/)
+  assert.match(source, /y: "-75%", opacity: 0, filter: "blur\(2px\)"/)
+  assert.match(source, /type: "spring", duration: 0\.26, bounce: 0\.12/)
   assert.match(source, /opacity: \{ duration: 0\.2, ease: "easeOut" \}/)
   assert.match(source, /filter: \{ duration: 0\.2, ease: "easeOut" \}/)
 })

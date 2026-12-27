@@ -25,13 +25,13 @@ export function ClientCard({
   return (
     <div
       data-confirm-surface
-      className="group flex flex-col rounded-2xl border border-border bg-surface/60 p-4 transition-all duration-300 hover:-translate-y-1 hover:bg-surface hover:shadow-[0_12px_28px_-8px_oklch(0_0_0_/_45%)]"
+      className="group flex flex-col rounded-2xl border border-border bg-surface/60 p-4 transition-[translate,background-color,box-shadow] duration-150 hover:-translate-y-1 hover:bg-surface hover:shadow-[0_12px_28px_-8px_oklch(0_0_0_/_45%)]"
     >
       <div className="flex items-start justify-between">
         <div className="flex min-w-0 items-center gap-3">
           {/* 品牌实色块是卡片唯一的强色面，不再叠加状态光晕（状态已由底部指示器表达） */}
           <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-105"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105"
             style={{ backgroundColor: brand.color }}
             title={brand.label}
           >
@@ -67,7 +67,7 @@ export function ClientCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
-        <span className={cn("flex shrink-0 items-center gap-1.5 text-xs font-medium", s.text)}>
+        <span key={client.status} className={cn("motion-data flex shrink-0 items-center gap-1.5 text-xs font-medium", s.text)}>
           <span className={cn("h-1.5 w-1.5 rounded-full", s.dot)} />
           {s.label}
         </span>

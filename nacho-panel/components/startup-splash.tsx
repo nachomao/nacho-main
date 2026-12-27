@@ -1,6 +1,8 @@
 "use client"
 
 import { AlertTriangle, Loader2, RefreshCw, Settings2 } from "lucide-react"
+import { useMotionPreference } from "@/lib/motion-preference"
+import { motionMs } from "@/lib/motion-timing"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useId, useState } from "react"
 import { useServerData } from "@/components/server-data-context"
@@ -10,19 +12,25 @@ import { useOnboarding } from "@/components/onboarding/onboarding-context"
 const EASE = "cubic-bezier(0.32, 0.72, 0.24, 1)"
 
 function StartupN({ onDrawn }: { onDrawn: () => void }) {
-  const [drawing, setDrawing] = useState(false)
+  const { reduceMotion } = useMotionPreference()
+  const [drawing, setDrawing] = useState(reduceMotion)
   const uid = useId().replace(/:/g, "")
   const block = `${uid}-startup-block`
   const diagonal = `${uid}-startup-diagonal`
 
   useEffect(() => {
-    const start = window.setTimeout(() => setDrawing(true), 120)
-    const done = window.setTimeout(onDrawn, 1_420)
+    if (reduceMotion) {
+      setDrawing(true)
+      onDrawn()
+      return
+    }
+    const start = window.requestAnimationFrame(() => setDrawing(true))
+    const done = window.setTimeout(onDrawn, motionMs.entrance)
     return () => {
-      window.clearTimeout(start)
+      window.cancelAnimationFrame(start)
       window.clearTimeout(done)
     }
-  }, [onDrawn])
+  }, [onDrawn, reduceMotion])
 
   return (
     <svg
@@ -51,7 +59,7 @@ function StartupN({ onDrawn }: { onDrawn: () => void }) {
           transform: drawing ? "translateY(0)" : "translateY(3px)",
           transformBox: "fill-box",
           transformOrigin: "center",
-          transition: `opacity 520ms ease-out 600ms, transform 520ms ${EASE} 600ms`,
+          transition: `opacity 200ms ease-out 110ms, transform 200ms ${EASE} 110ms`,
         }}
       />
       <polygon
@@ -62,7 +70,7 @@ function StartupN({ onDrawn }: { onDrawn: () => void }) {
           transform: drawing ? "translateY(0)" : "translateY(3px)",
           transformBox: "fill-box",
           transformOrigin: "center",
-          transition: `opacity 520ms ease-out 690ms, transform 520ms ${EASE} 690ms`,
+          transition: `opacity 200ms ease-out 150ms, transform 200ms ${EASE} 150ms`,
         }}
       />
       <rect
@@ -74,7 +82,7 @@ function StartupN({ onDrawn }: { onDrawn: () => void }) {
         fill={`url(#${block})`}
         style={{
           clipPath: drawing ? "inset(0 0 0 0)" : "inset(100% 0 0 0)",
-          transition: `clip-path 860ms ${EASE}`,
+          transition: `clip-path 260ms ${EASE}`,
         }}
       />
       <rect
@@ -86,7 +94,7 @@ function StartupN({ onDrawn }: { onDrawn: () => void }) {
         fill={`url(#${block})`}
         style={{
           clipPath: drawing ? "inset(0 0 0 0)" : "inset(0 0 100% 0)",
-          transition: `clip-path 860ms ${EASE} 120ms`,
+          transition: `clip-path 260ms ${EASE} 120ms`,
         }}
       />
       <rect x="8" y="7" width="8" height="5" rx="3" fill="white" fillOpacity="0.15" opacity={drawing ? 1 : 0} />
@@ -97,6 +105,7 @@ function StartupN({ onDrawn }: { onDrawn: () => void }) {
 
 export function StartupSplash() {
   const { overview, error, refresh } = useServerData()
+  const { reduceMotion } = useMotionPreference()
   const { release } = useStartupMotion()
   const { hydrated, auth } = useOnboarding()
   const router = useRouter()
@@ -109,7 +118,6 @@ export function StartupSplash() {
     setLeaving(true)
     release()
     router.push("/settings?tab=connection")
-    window.setTimeout(() => setHidden(true), 1_050)
   }, [release, router])
 
   useEffect(() => {
@@ -119,12 +127,21 @@ export function StartupSplash() {
   }, [auth, hydrated, release])
 
   useEffect(() => {
-    if (!markDrawn || !overview) return
+    if (!overview || leaving) return
+    // 服务端已就绪时立即交还交互，不让品牌描边卡住主界面。
     setLeaving(true)
     release()
-    const timer = window.setTimeout(() => setHidden(true), 1_050)
+  }, [overview, release, leaving])
+
+  useEffect(() => {
+    if (!leaving) return
+    if (reduceMotion) {
+      setHidden(true)
+      return
+    }
+    const timer = window.setTimeout(() => setHidden(true), motionMs.overlayOut)
     return () => window.clearTimeout(timer)
-  }, [markDrawn, overview, release])
+  }, [leaving, reduceMotion])
 
   if (hidden || (hydrated && !auth)) return null
 
@@ -135,14 +152,14 @@ export function StartupSplash() {
 
   return (
     <div
+      inert={leaving}
       role="status"
       aria-live="polite"
       aria-label="NachoPanel 正在连接服务端"
       className="fixed inset-0 z-[200] flex items-center justify-center overflow-hidden bg-background"
       style={{
         opacity: leaving ? 0 : 1,
-        filter: leaving ? "blur(8px)" : "blur(0px)",
-        transition: `opacity 1000ms ${EASE}, filter 1000ms ${EASE}`,
+        transition: `opacity var(--motion-out) ${EASE}`,
         pointerEvents: leaving ? "none" : "auto",
       }}
     >

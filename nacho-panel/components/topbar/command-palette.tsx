@@ -80,8 +80,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (!open) return
     setQuery("")
     setActiveIdx(0)
-    const t = setTimeout(() => inputRef.current?.focus(), 80)
-    return () => clearTimeout(t)
+    inputRef.current?.focus({ preventScroll: true })
   }, [open])
 
   useEffect(() => setActiveIdx(0), [query])

@@ -99,7 +99,7 @@ export function TaskTimerLine({
       {showBar ? (
         <div className="h-0.5 w-full overflow-hidden rounded-full bg-border/50">
           <div
-            className={cn("h-full rounded-full transition-[width] duration-500", due ? "bg-warning" : "bg-primary/70")}
+            className={cn("h-full rounded-full transition-[width] duration-(--motion-update)", due ? "bg-warning" : "bg-primary/70")}
             style={{ width: `${percent}%` }}
           />
         </div>

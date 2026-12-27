@@ -1,5 +1,7 @@
 "use client"
 
+import { useStepExit } from "./use-step-exit"
+
 import { useEffect, useRef, useState } from "react"
 import {
   AlertCircle,
@@ -78,6 +80,7 @@ export function ServerRegister({
   const [api, setApi] = useState("")
   const [key, setKey] = useState("")
   const [leaving, setLeaving] = useState(false)
+  useStepExit(leaving, onDone)
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("idle")
   const [connectionError, setConnectionError] = useState("")
   const [push, setPush] = useState<{ dir: "up" | "down"; k: number } | null>(null)
@@ -100,7 +103,6 @@ export function ServerRegister({
     if (leaving) return
     setServerSource(source)
     setLeaving(true)
-    window.setTimeout(onDone, 750)
   }
 
   const confirmCloud = async () => {
@@ -177,8 +179,8 @@ export function ServerRegister({
     opacity: shown ? 1 : 0,
     transform: shown ? "translateY(0)" : "translateY(18px)",
     filter: shown ? "blur(0px)" : "blur(7px)",
-    transition: `opacity 650ms ease, transform 650ms ${EASE}, filter 650ms ease`,
-    transitionDelay: shown ? `${delay}ms` : "0ms",
+    transition: `opacity var(--motion-enter) ease, transform var(--motion-enter) ${EASE}, filter var(--motion-enter) ease`,
+    transitionDelay: shown ? `${Math.min(100, delay)}ms` : "0ms",
   })
 
   const cloudReady = api.trim().length > 0 && key.trim().length > 0
@@ -199,9 +201,9 @@ export function ServerRegister({
       className="relative isolate h-full w-full overflow-y-auto px-4 py-8 sm:px-6 sm:py-10"
       style={{
         opacity: leaving ? 0 : 1,
-        filter: leaving ? "blur(14px)" : "blur(0px)",
+        filter: leaving ? "blur(2px)" : "blur(0px)",
         transform: leaving ? "scale(0.97)" : "scale(1)",
-        transition: `opacity 700ms ease, filter 700ms ease, transform 700ms ${EASE}`,
+        transition: `opacity var(--motion-out) ease, filter var(--motion-out) ease, transform var(--motion-out) ${EASE}`,
       }}
     >
       <div
@@ -245,14 +247,14 @@ export function ServerRegister({
                 <article
                   aria-label={`${option.title}使用方式`}
                   className={cn(
-                    "relative isolate overflow-hidden rounded-[1.75rem] border border-border/55 bg-card/42 shadow-[0_18px_55px_-42px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,background-color,box-shadow,transform,opacity] duration-700 ease-out",
+                    "relative isolate overflow-hidden rounded-[1.75rem] border border-border/55 bg-card/42 shadow-[0_18px_55px_-42px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-[border-color,background-color,box-shadow,transform,opacity] duration-(--motion-tab) ease-out",
                     active && "-translate-y-1 border-border/80 bg-card/62 shadow-[0_24px_80px_-42px_rgba(0,0,0,0.92)] ring-1 ring-foreground/5",
                     displaced && "sm:translate-y-5 sm:scale-[0.97] sm:bg-card/32 sm:opacity-80",
                   )}
                 >
                   <span
                     className={cn(
-                      "pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-foreground/20 to-transparent transition-opacity duration-500",
+                      "pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-foreground/20 to-transparent transition-opacity duration-(--motion-tab)",
                       active ? "opacity-100" : "opacity-55",
                     )}
                     aria-hidden="true"
@@ -260,7 +262,7 @@ export function ServerRegister({
 
                   <div
                     className="grid motion-reduce:transition-none"
-                    style={{ gridTemplateRows: active ? "0fr" : "1fr", transition: `grid-template-rows 560ms ${EASE}` }}
+                    style={{ gridTemplateRows: active ? "0fr" : "1fr", transition: `grid-template-rows var(--motion-tab) ${EASE}` }}
                   >
                     <div className="min-h-0 overflow-hidden">
                       <button
@@ -275,21 +277,21 @@ export function ServerRegister({
                         inert={active}
                         tabIndex={active ? -1 : 0}
                         className={cn(
-                          "group flex min-h-64 w-full flex-col p-5 text-left outline-none transition-[min-height,padding] duration-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:p-6",
+                          "group flex min-h-64 w-full flex-col p-5 text-left outline-none transition-[min-height,padding] duration-(--motion-tab) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:p-6",
                           displaced && "sm:min-h-52 sm:p-4",
                         )}
                         style={{
                           opacity: active ? 0 : 1,
-                          filter: active ? "blur(12px)" : "blur(0px)",
+                          filter: active ? "blur(2px)" : "blur(0px)",
                           transform: active ? "scale(0.94)" : "scale(1)",
-                          transition: `opacity 260ms ease, filter 420ms ease, transform 520ms ${EASE}`,
+                          transition: `opacity 260ms ease, filter var(--motion-tab) ease, transform var(--motion-tab) ${EASE}`,
                           pointerEvents: active ? "none" : "auto",
                         }}
                       >
                         <span className="flex w-full items-start justify-between gap-3">
                           <span
                             className={cn(
-                              "flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border/55 bg-background/35 text-foreground shadow-sm transition-[width,height,border-radius,background-color,color] duration-500 group-hover:bg-background/55",
+                              "flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border/55 bg-background/35 text-foreground shadow-sm transition-[width,height,border-radius,background-color,color] duration-(--motion-tab) group-hover:bg-background/55",
                               displaced && "sm:size-10 sm:rounded-xl",
                             )}
                           >
@@ -300,11 +302,11 @@ export function ServerRegister({
                           </Badge>
                         </span>
 
-                        <span className={cn("mt-5 block transition-[margin] duration-500", displaced && "sm:mt-4")}>
+                        <span className={cn("mt-5 block transition-[margin] duration-(--motion-tab)", displaced && "sm:mt-4")}>
                           <span className="block text-xl font-semibold tracking-tight text-foreground">{option.title}</span>
                           <span
                             className={cn(
-                              "mt-2 block max-h-24 max-w-md overflow-hidden text-sm leading-6 text-muted-foreground transition-[max-height,margin,opacity,filter] duration-500",
+                              "mt-2 block max-h-24 max-w-md overflow-hidden text-sm leading-6 text-muted-foreground transition-[max-height,margin,opacity,filter] duration-(--motion-tab)",
                               displaced && "sm:mt-0 sm:max-h-0 sm:opacity-0 sm:blur-sm",
                             )}
                           >
@@ -314,7 +316,7 @@ export function ServerRegister({
 
                         <span
                           className={cn(
-                            "mt-5 flex max-h-24 flex-col gap-2 overflow-hidden opacity-100 transition-[max-height,margin,opacity,filter] duration-500",
+                            "mt-5 flex max-h-24 flex-col gap-2 overflow-hidden opacity-100 transition-[max-height,margin,opacity,filter] duration-(--motion-tab)",
                             displaced && "sm:mt-0 sm:max-h-0 sm:opacity-0 sm:blur-sm",
                           )}
                         >
@@ -342,16 +344,16 @@ export function ServerRegister({
                     id={`server-source-detail-${option.mode}`}
                     className={cn("grid motion-reduce:transition-none", !active && "pointer-events-none")}
                     aria-hidden={!active}
-                    style={{ gridTemplateRows: active ? "1fr" : "0fr", transition: `grid-template-rows 720ms ${EASE}` }}
+                    style={{ gridTemplateRows: active ? "1fr" : "0fr", transition: `grid-template-rows var(--motion-tab) ${EASE}` }}
                   >
                     <div className="min-h-0 overflow-hidden">
                       {opened && (
                         <div
                           style={{
                             opacity: active ? 1 : 0,
-                            filter: active ? "blur(0px)" : "blur(14px)",
+                            filter: active ? "blur(0px)" : "blur(2px)",
                             transform: active ? "translateY(0) scale(1)" : "translateY(8px) scale(0.975)",
-                            transition: `opacity 440ms ease ${active ? "160ms" : "0ms"}, filter 520ms ease ${active ? "160ms" : "0ms"}, transform 620ms ${EASE} ${active ? "140ms" : "0ms"}`,
+                            transition: `opacity var(--motion-tab) ease ${active ? "30ms" : "0ms"}, filter var(--motion-tab) ease ${active ? "30ms" : "0ms"}, transform var(--motion-tab) ${EASE} ${active ? "20ms" : "0ms"}`,
                           }}
                         >
                           {option.mode === "local" ? (

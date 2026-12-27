@@ -47,20 +47,20 @@ export function PluginCard({
   const visible = shown && !removing
   const style: React.CSSProperties = {
     opacity: visible ? 1 : 0,
-    filter: visible ? "blur(0px)" : "blur(8px)",
-    transform: visible ? "translateY(0) scale(1)" : removing ? "translateY(8px) scale(0.94)" : "translateY(14px) scale(0.97)",
+    filter: visible ? "blur(0px)" : "blur(2px)",
+    transform: visible ? "translateY(0) scale(1)" : removing ? "translateY(4px) scale(0.98)" : "translateY(4px) scale(0.99)",
     transition:
-      "opacity 420ms ease-out, filter 420ms ease-out, transform 460ms cubic-bezier(0.22,1,0.36,1)",
-    transitionDelay: shown && !removing ? `${index * 55}ms` : "0ms",
+      "opacity var(--motion-update) ease-out, filter var(--motion-update) ease-out, transform var(--motion-update) var(--motion-ease)",
+    transitionDelay: shown && !removing ? `${Math.min(index, 4) * 18}ms` : "0ms",
   }
 
   return (
-    <div style={style}>
+    <div style={style} inert={removing}>
       <div
         role={selectMode ? "button" : undefined}
         onClick={handleCardClick}
         className={cn(
-          "group relative flex h-full flex-col rounded-2xl border bg-surface/60 p-4 transition-all duration-300",
+          "group relative flex h-full flex-col rounded-2xl border bg-surface/60 p-4 transition-all duration-150",
           selectMode
             ? "cursor-pointer hover:bg-surface"
             : "hover:-translate-y-1 hover:bg-surface hover:shadow-[0_12px_28px_-8px_oklch(0_0_0_/_45%)]",
@@ -81,7 +81,7 @@ export function PluginCard({
 
         {/* 头部：图标 + 名称 + 版本 */}
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary transition-transform duration-300 group-hover:scale-105">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary transition-transform duration-150 group-hover:scale-105">
             <Icon className="h-5 w-5" />
           </span>
           <div className="min-w-0 leading-tight">

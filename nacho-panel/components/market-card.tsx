@@ -30,7 +30,7 @@ export function MarketCard() {
         {onlineClients.map((client, index) => (
           <div
             key={client.id}
-            className="grid grid-cols-[1.5rem_1fr_auto_auto_auto] items-center gap-4 px-1 py-3.5"
+            className="motion-data grid grid-cols-[1.5rem_1fr_auto_auto_auto] items-center gap-4 px-1 py-3.5"
           >
             <span className="text-sm text-muted-foreground">{index + 1}</span>
             <div className="flex items-center gap-3">
@@ -44,12 +44,17 @@ export function MarketCard() {
                 <p className="text-xs text-muted-foreground">{client.hostname || client.ip}</p>
               </div>
             </div>
-            <span className="whitespace-nowrap text-right text-sm font-medium tabular-nums">{formatMetricPercent(client.metrics?.disk)}%</span>
-            <span className="whitespace-nowrap text-right text-sm font-medium tabular-nums">{formatMetricPercent(client.metrics?.cpu)}%</span>
-            <span className="whitespace-nowrap text-right text-sm font-medium tabular-nums">{formatMetricPercent(client.metrics?.memory)}%</span>
+            <MetricCell value={client.metrics?.disk} />
+            <MetricCell value={client.metrics?.cpu} />
+            <MetricCell value={client.metrics?.memory} />
           </div>
         ))}
       </div>
     </div>
   )
+}
+
+function MetricCell({ value }: { value?: number | null }) {
+  const text = formatMetricPercent(value)
+  return <span key={text} className="motion-data whitespace-nowrap text-right text-sm font-medium tabular-nums">{text}%</span>
 }

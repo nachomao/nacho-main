@@ -2,6 +2,7 @@ const fs = require("node:fs/promises")
 const path = require("node:path")
 const { createRequire } = require("node:module")
 const { downloadFile, isGitHubFile, hashFile } = require("../src/github-download.cjs")
+const { assertStagedRoot, configuredRoot } = require("../src/tuf-trust.cjs")
 
 /** 在工具自己的归档缓存中预取；原工具继续校验并解包，不修改 node_modules。 */
 function installBuildDownloader() {
@@ -49,6 +50,10 @@ function installBuildDownloader() {
 }
 
 async function main() {
+  const configured = configuredRoot()
+  if (!configured || assertStagedRoot(path.resolve(__dirname, "../app")).digest !== configured.digest) {
+    throw new Error("打包前必须使用已独立核对 SHA-256 的 TUF 公有根重新暂存桌面运行时")
+  }
   const { build, Platform, Arch } = require("electron-builder")
   const { builderRequire } = installBuildDownloader()
   const electronDist = await prepareElectronRuntime(builderRequire)

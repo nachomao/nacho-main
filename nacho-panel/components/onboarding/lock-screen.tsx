@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowRight, KeyRound, LockKeyhole, LockKeyholeOpen, RotateCcw, ShieldCheck } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
@@ -16,11 +16,13 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
  * 仅需输入注册时的登录密钥（密钥注册）或密码（密码注册）即可解锁。
  */
 export function LockScreen() {
-  const { userName, avatarId, customAvatar, auth, startUnlock, reset } = useOnboarding()
+  const { userName, avatarId, customAvatar, auth, startUnlock, reset, phase } = useOnboarding()
   const [shown, setShown] = useState(false)
   const [value, setValue] = useState("")
   const [error, setError] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const errorTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(errorTimer.current), [])
+  const leaving = phase === "unlocking"
   // 校验通过后先播放「锁 → 解锁」动画，再整体渐隐离场
   const [unlocked, setUnlocked] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -43,33 +45,28 @@ export function LockScreen() {
       : value === auth.secret
     if (!ok) {
       setError(true)
-      window.setTimeout(() => setError(false), 600)
+      window.clearTimeout(errorTimer.current)
+      errorTimer.current = window.setTimeout(() => setError(false), 600)
       return
     }
-    // 时序：锁徽章变为解锁姿态（约 900ms）→ 整体渐隐 → 进入主页
+    // 徽章与保存并行，成功后的离场由引导阶段统一驱动。
     setUnlocked(true)
-    window.setTimeout(() => setLeaving(true), 900)
-    window.setTimeout(startUnlock, 1400)
+    startUnlock()
   }
 
   /** 错峰入场揭示样式 */
   const reveal = (delay: number): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
-    transform: shown ? "translateY(0)" : "translateY(26px)",
-    filter: shown ? "blur(0px)" : "blur(12px)",
-    transition: `opacity 700ms ease, transform 700ms ${EASE}, filter 700ms ease`,
-    transitionDelay: shown ? `${delay}ms` : "0ms",
+    transform: shown ? "translateY(0)" : "translateY(6px)",
+    filter: shown ? "blur(0px)" : "blur(2px)",
+    transition: `opacity var(--motion-enter) ease, transform var(--motion-enter) ${EASE}, filter var(--motion-enter) ease`,
+    transitionDelay: shown ? `${Math.min(delay, 120)}ms` : "0ms",
   })
 
   return (
     <div
       className="relative isolate flex h-full w-full items-center justify-center overflow-hidden px-4 py-5 sm:px-6"
-      style={{
-        opacity: leaving ? 0 : 1,
-        filter: leaving ? "blur(14px)" : "blur(0px)",
-        transform: leaving ? "scale(0.97)" : "scale(1)",
-        transition: `opacity 500ms ease, filter 500ms ease, transform 500ms ${EASE}`,
-      }}
+      style={{ transform: "scale(1)", filter: "blur(0px)" }}
     >
       <div
         className="pointer-events-none absolute inset-0 -z-20"
@@ -120,10 +117,10 @@ export function LockScreen() {
             </div>
             <span
               className={cn(
-                "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-surface text-foreground shadow-md transition-colors duration-500",
+                "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-surface text-foreground shadow-md transition-colors duration-(--motion-press)",
                 unlocked && "bg-foreground text-background",
               )}
-              style={{ transform: unlocked ? "scale(1.12)" : "scale(1)", transition: `transform 550ms ${EASE}` }}
+              style={{ transform: unlocked ? "scale(1.12)" : "scale(1)", transition: `transform var(--motion-tab) ${EASE}` }}
             >
               <span
                 className="absolute"
@@ -131,7 +128,7 @@ export function LockScreen() {
                   opacity: unlocked ? 0 : 1,
                   transform: unlocked ? "translateY(-8px) rotate(-10deg) scale(0.75)" : "translateY(0) scale(1)",
                   filter: unlocked ? "blur(4px)" : "blur(0px)",
-                  transition: `opacity 400ms ease, transform 520ms ${EASE}, filter 400ms ease`,
+                  transition: `opacity var(--motion-tab) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-tab) ease`,
                 }}
               >
                 {isKey ? <KeyRound className="size-3.5" aria-hidden="true" /> : <LockKeyhole className="size-3.5" aria-hidden="true" />}
@@ -142,7 +139,7 @@ export function LockScreen() {
                   opacity: unlocked ? 1 : 0,
                   transform: unlocked ? "translateY(0) scale(1)" : "translateY(8px) rotate(10deg) scale(0.75)",
                   filter: unlocked ? "blur(0px)" : "blur(4px)",
-                  transition: `opacity 400ms ease 100ms, transform 520ms ${EASE} 100ms, filter 400ms ease 100ms`,
+                  transition: `opacity var(--motion-tab) ease 100ms, transform var(--motion-tab) ${EASE} 100ms, filter var(--motion-tab) ease 100ms`,
                 }}
                 aria-hidden={!unlocked}
               >

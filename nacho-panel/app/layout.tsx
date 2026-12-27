@@ -8,6 +8,7 @@ import { WindowSurface } from '@/components/window-surface'
 import { LocalSettingsProvider } from '@/components/local-settings-provider'
 import { ThemeProvider } from '@/components/theme-provider'
 import { ConfirmDialogProvider } from '@/components/ui/confirm-dialog'
+import { motionCss } from '@/lib/motion-timing'
 import { readLocalSettings } from '@/lib/local-settings-store'
 
 const legacyThemeInitScript = `(function(){try{var t=localStorage.getItem("nacho-theme");if(t&&t!=="blue")document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`
@@ -53,7 +54,7 @@ export default async function RootLayout({
       data-theme={theme === 'blue' ? undefined : theme}
       data-reduce-motion={reduceMotion ? 'true' : undefined}
       className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable} bg-background`}
-      style={{ height: '100%', overflow: 'hidden' }}
+      style={{ ...motionCss, height: '100%', overflow: 'hidden' }}
       suppressHydrationWarning
     >
       <body className="font-sans antialiased" style={{ height: '100%', overflow: 'hidden', overflowX: 'hidden' }}>

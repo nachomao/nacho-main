@@ -21,3 +21,14 @@ export function alignRollingText(previous: string, next: string) {
     next: next.padStart(width, " "),
   }
 }
+
+/** 按个位建立稳定槽位。未变位不换节点，级联延迟总量不超过 60ms。 */
+export function rollingSlots(previous: string, next: string) {
+  const aligned = alignRollingText(previous, next)
+  let changed = 0
+  return Array.from(aligned.next).reverse().map((to, place) => {
+    const from = aligned.previous[aligned.previous.length - 1 - place]
+    const delay = from === to ? 0 : Math.min(changed++ * 20, 60)
+    return { from, to, place, delay }
+  }).reverse()
+}

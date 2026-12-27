@@ -1,6 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMotionFlash } from "@/components/ui/use-motion-flash"
+import { useOverlayTransition } from "@/components/topbar/overlay"
+import { motionMs } from "@/lib/motion-timing"
+import { isReducedMotion } from "@/lib/motion-preference"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   AlertTriangle,
@@ -271,65 +275,23 @@ function DialogShell({
   children: React.ReactNode
   footer?: React.ReactNode
 }) {
-  // mounted 在退场动画期间保持挂载，shown 驱动渐显 / 渐隐
-  const [mounted, setMounted] = useState(false)
-  const [shown, setShown] = useState(false)
-
-  // 挂载 / 卸载：open 关闭时先播放渐隐，过渡结束后再卸载
-  useEffect(() => {
-    if (open) {
-      setMounted(true)
-      const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-      window.addEventListener("keydown", onKey)
-      return () => window.removeEventListener("keydown", onKey)
-    }
-    setShown(false)
-    const t = setTimeout(() => setMounted(false), 460)
-    return () => clearTimeout(t)
-  }, [open, onClose])
-
-  // 揭示：挂载后用双重 rAF 确保模糊帧先绘制，再切到清晰态，保证渐显动画
-  useEffect(() => {
-    if (!mounted || !open) return
-    let r2 = 0
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => setShown(true))
-    })
-    return () => {
-      cancelAnimationFrame(r1)
-      cancelAnimationFrame(r2)
-    }
-  }, [mounted, open])
-
+  const mounted = useOverlayTransition(open, onClose)
   if (!mounted || typeof document === "undefined") return null
 
   // 通过 Portal 渲染到 body，脱离带 transform 的祖先（页面过渡容器），
   // 否则 fixed 会相对该祖先定位，导致弹窗底部超出视口被裁剪。
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div data-overlay={open ? "open" : "closed"} inert={!open} className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <button
         aria-label="关闭"
         onClick={onClose}
         className="fixed inset-0 bg-background/70 backdrop-blur-sm"
-        style={{
-          opacity: shown ? 1 : 0,
-          transition: shown ? "opacity 360ms ease-out" : "opacity 420ms cubic-bezier(0.55,0,0.68,0.4)",
-        }}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className="card-glow relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl bg-card"
-        style={{
-          transform: shown ? "translateY(0) scale(1)" : "translateY(12px) scale(0.97)",
-          opacity: shown ? 1 : 0,
-          filter: shown ? "blur(0px)" : "blur(8px)",
-          // 入场用 ease-out（快速就位），退场用 ease-in（缓慢起步），让模糊渐隐全程可见、不突兀
-          transition: shown
-            ? "transform 460ms cubic-bezier(0.22,1,0.36,1), opacity 460ms ease-out, filter 460ms ease-out"
-            : "transform 420ms cubic-bezier(0.55,0,0.68,0.4), opacity 420ms cubic-bezier(0.55,0,0.68,0.4), filter 420ms cubic-bezier(0.55,0,0.68,0.4)",
-        }}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-6">
           <div className="flex items-start gap-3">
@@ -511,7 +473,7 @@ function TaskFormDialog({
 
         {/* 时区：服务端按任务时区解释执行时间与 Cron */}
         <div
-          className="overflow-hidden transition-all duration-300 ease-out"
+          className="overflow-hidden transition-all duration-[220ms] ease-out"
           style={{
             maxHeight: currentTrigger.kind === "event" ? "0px" : "110px",
             opacity: currentTrigger.kind === "event" ? 0 : 1,
@@ -533,7 +495,7 @@ function TaskFormDialog({
 
         {/* 时间 / 间隔：仅 interval 类触发器显示 */}
         <div
-          className="grid grid-cols-2 gap-4 overflow-hidden transition-all duration-300 ease-out"
+          className="grid grid-cols-2 gap-4 overflow-hidden transition-all duration-[220ms] ease-out"
           style={{
             maxHeight: currentTrigger.kind === "interval" ? "120px" : "0px",
             opacity: currentTrigger.kind === "interval" ? 1 : 0,
@@ -559,7 +521,7 @@ function TaskFormDialog({
 
         {/* Cron 表达式：仅 cron 类触发器显示（Linux） */}
         <div
-          className="overflow-hidden transition-all duration-300 ease-out"
+          className="overflow-hidden transition-all duration-[220ms] ease-out"
           style={{
             maxHeight: currentTrigger.kind === "cron" ? "120px" : "0px",
             opacity: currentTrigger.kind === "cron" ? 1 : 0,
@@ -670,7 +632,15 @@ export function TasksView() {
   /* 已有任务：来自服务端 /api/panel/tasks */
   const { data: tasks, setData: setTasks, loading, error, reload } = usePanelResource<ScheduledTask[]>("/tasks", [])
   const [removing, setRemoving] = useState<string[]>([])
-  const [flashId, setFlashId] = useState<string | null>(null)
+  const removalTimers = useRef(new Set<number>())
+  useEffect(() => {
+    const timers = removalTimers.current
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      timers.clear()
+    }
+  }, [])
+  const [flashId, flash] = useMotionFlash()
   const [submitting, setSubmitting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   // 正在执行行内操作的任务 id，用于禁用重复点击
@@ -721,11 +691,6 @@ export function TasksView() {
     clientIds: t.clientIds,
     enabled: t.enabled,
   })
-
-  const flash = (id: string) => {
-    setFlashId(id)
-    setTimeout(() => setFlashId(null), 1200)
-  }
 
   /* 新建任务：POST /tasks，成功后用服务端返回的记录（含真实 id）入列 */
   const handleCreate = async (draft: ScheduledTask) => {
@@ -781,10 +746,12 @@ export function TasksView() {
       await apiRequest(`/tasks/${id}`, { method: "DELETE" })
       if (editing?.id === id) setEditing(null)
       setRemoving((r) => [...r, id])
-      setTimeout(() => {
+      const timer = window.setTimeout(() => {
+        removalTimers.current.delete(timer)
         setTasks((t) => t.filter((x) => x.id !== id))
         setRemoving((r) => r.filter((x) => x !== id))
-      }, 360)
+      }, isReducedMotion() ? 0 : motionMs.tab)
+      removalTimers.current.add(timer)
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "删除任务失败")
     } finally {
@@ -906,8 +873,9 @@ export function TasksView() {
               return (
                 <article
                   key={t.id}
+                  inert={isRemoving}
                   className={cn(
-                    "flex flex-col rounded-2xl border bg-surface/60 p-4 transition-all duration-300 ease-out",
+                    "flex flex-col rounded-2xl border bg-surface/60 p-4 transition-all duration-[220ms] ease-out",
                     isRemoving
                       ? "scale-95 opacity-0 blur-sm"
                       : isFlash || isEditing
@@ -979,7 +947,7 @@ export function TasksView() {
                           strokeDasharray={`${Math.round(progress * 100)} 100`}
                           stroke="currentColor"
                           className={cn(
-                            "text-primary transition-all duration-700",
+                            "text-primary transition-all duration-[260ms]",
                             (!t.enabled || eventTrigger || !nextClock) && "opacity-0",
                           )}
                         />

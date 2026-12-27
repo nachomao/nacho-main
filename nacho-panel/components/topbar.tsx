@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { animate, motion, useMotionValue, useTransform } from "motion/react"
+import { menuCloseMotion, menuOpenMotion, menuStill } from "@/lib/motion-timing"
 import { cn } from "@/lib/utils"
 import { useMotionPreference } from "@/lib/motion-preference"
 import {
   Plus,
   X,
-  SlidersHorizontal,
   Database,
   SquareTerminal,
   Sparkles,
@@ -45,22 +45,10 @@ import { WindowControls } from "./topbar/window-controls"
 
 /**
  * 顶栏插件功能区：导入插件 / 下载插件 / 批量安装。
- * 与安装按钮一致——始终挂载，由 active 驱动整体展开/收起（切入切出），
- * 内部三个功能键再叠加从左到右的错峰揭示动效（模糊渐显 + 轻移就位）。
- * 离开插件页时整组向左收起、各键反向模糊淡出（减少动画）。
+ * 保持原插槽布局，路由就绪即显示真实功能键，隐藏时整组退出交互。
  */
 function PluginsActions({ active }: { active: boolean }) {
   const ctx = usePlugins()
-  const [shown, setShown] = useState(false)
-
-  useEffect(() => {
-    if (active) {
-      const raf = requestAnimationFrame(() => setShown(true))
-      return () => cancelAnimationFrame(raf)
-    }
-    setShown(false)
-  }, [active])
-
   const buttons = ctx
     ? [
         { key: "import", label: "导入插件", icon: <FolderInput className="h-5 w-5" />, onClick: ctx.openImport, accent: false },
@@ -77,23 +65,20 @@ function PluginsActions({ active }: { active: boolean }) {
 
   return (
     <span
+      inert={!active}
       className="inline-flex overflow-hidden"
-      style={{
-        maxWidth: shown ? "560px" : "0px",
-        marginRight: shown ? undefined : "-1rem", // 抵消父级 gap-4，未展开时不占位
-        transition: "max-width 560ms cubic-bezier(0.22,1,0.36,1), margin-right 560ms cubic-bezier(0.22,1,0.36,1)",
-      }}
+      style={{ maxWidth: active ? "560px" : "0px", marginRight: active ? undefined : "-1rem" }}
     >
       <div className="flex items-center gap-3">
-        {buttons.map((b, i) => (
-          <span key={b.key} style={revealStyle(shown, 80 + i * 75)}>
+        {buttons.map((b) => (
+          <span key={b.key} className={active ? "motion-action" : undefined}>
             <button
               type="button"
               onClick={b.onClick}
               aria-hidden={!active}
               tabIndex={active ? 0 : -1}
               className={cn(
-                "flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-all duration-300 ease-out hover:scale-[1.02] active:scale-95",
+                "flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-all duration-150 ease-out hover:scale-[1.02] active:scale-95",
                 b.accent
                   ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
                   : "bg-surface text-foreground hover:bg-muted",
@@ -113,24 +98,17 @@ function PluginsActions({ active }: { active: boolean }) {
 
 const TASK_MENU_WIDTH = 208
 const TASK_MENU_RADIUS = 24
-const TASK_MENU_OPEN = { type: "spring", visualDuration: 0.42, bounce: 0 } as const
-// 收回略快，末端带一点弹簧余韵后平滑落回胶囊
-const TASK_MENU_CLOSE = { type: "spring", visualDuration: 0.36, bounce: 0.18 } as const
-const TASK_MENU_REDUCED = { duration: 0.16, ease: "easeOut" } as const
-
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /**
  * 顶栏计划任务功能区：「新建任务」胶囊（仅在计划任务页常驻，主色高亮）。
  * 点击后胶囊本体向下长成同一张卡片：顶部仍是蓝色胶囊作为标题行，
  * 下方直接衔接系统选项，不再另起一张浮层子卡片；收回时整卡缩回胶囊。
- * 展开用无回弹弹簧，收回用更短时长的弹簧平滑归位；尺寸变化不推动同一行其它控件。
+ * 展开与收回共用菜单进度；尺寸变化不推动同一行其它控件。
  */
 function TasksActions({ active }: { active: boolean }) {
   const ctx = useTasks()
   const { reduceMotion } = useMotionPreference()
-  // shown 负责顶栏入场揭示；engaged 覆盖展开与收起动画的整个生命周期
-  const [shown, setShown] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [engaged, setEngaged] = useState(false)
   // 胶囊自然宽度：展开期间锁进根节点宽度，卡片向右生长但不引发顶栏重排
@@ -149,7 +127,7 @@ function TasksActions({ active }: { active: boolean }) {
   const tick = useMotionValue(0)
   const bump = useCallback(() => tick.set(tick.get() + 1), [tick])
 
-  // 收起时胶囊宽度为自身自然宽度，展开后由弹簧从该宽度长到面板宽度
+  // 收起时胶囊宽度为自身自然宽度，展开后从该宽度长到面板宽度
   const width = useTransform(() => {
     tick.get()
     const t = clamp01(progress.get())
@@ -168,13 +146,8 @@ function TasksActions({ active }: { active: boolean }) {
   // 0 高度时不绘制阴影 / 边框，避免初始帧闪出一条细线
   const panelOpacity = useTransform(progress, [0, 0.04], [0, 1])
 
-  useEffect(() => {
-    if (active) {
-      const raf = requestAnimationFrame(() => setShown(true))
-      return () => cancelAnimationFrame(raf)
-    }
-    setShown(false)
-    setMenuOpen(false)
+  useLayoutEffect(() => {
+    if (!active) setMenuOpen(false)
   }, [active])
 
   // 未展开时跟踪胶囊自然宽度（字体加载、缩放、标签变化都会重新同步）
@@ -193,26 +166,26 @@ function TasksActions({ active }: { active: boolean }) {
     return () => observer.disconnect()
   }, [engaged, bump])
 
-  // 开合动画：展开平滑落位；收回轻微过冲后归位，结束时卸载面板
+  // 开合动画：展开平滑落位；收回平滑归位，结束时卸载面板
   useLayoutEffect(() => {
     if (!engaged) return
     const generation = ++generationRef.current
-    const reduced = reduceMotion
+    const reduced = reduceMotion || !active
     controlRef.current?.stop()
 
     if (menuOpen) {
       panelHeightRef.current = contentRef.current?.offsetHeight ?? 0
       bump()
-      controlRef.current = animate(progress, 1, reduced ? TASK_MENU_REDUCED : TASK_MENU_OPEN)
+      controlRef.current = animate(progress, 1, reduced ? menuStill : menuOpenMotion)
       return
     }
 
-    const collapse = animate(progress, 0, reduced ? TASK_MENU_REDUCED : TASK_MENU_CLOSE)
+    const collapse = animate(progress, 0, reduced ? menuStill : menuCloseMotion)
     controlRef.current = collapse
     void collapse.then(() => {
       if (generationRef.current === generation) setEngaged(false)
     })
-  }, [engaged, menuOpen, reduceMotion, progress, bump])
+  }, [active, engaged, menuOpen, reduceMotion, progress, bump])
 
   useEffect(
     () => () => {
@@ -264,16 +237,15 @@ function TasksActions({ active }: { active: boolean }) {
     <span
       className={cn("relative inline-flex rounded-full", !engaged && "overflow-hidden")}
       style={{
-        maxWidth: shown ? "300px" : "0px",
-        marginRight: shown ? undefined : "-1rem", // 抵消父级 gap-4，未展开时不占位
-        transition: "max-width 520ms cubic-bezier(0.22,1,0.36,1), margin-right 520ms cubic-bezier(0.22,1,0.36,1)",
+        maxWidth: active ? "300px" : "0px",
+        marginRight: active ? undefined : "-1rem",
       }}
+      inert={!active}
     >
       <span
         ref={rootRef}
-        className={cn("relative inline-flex h-12 rounded-full", engaged && "z-[60]")}
+        className={cn("relative inline-flex h-12 rounded-full", engaged && "z-[60]", active && "motion-action")}
         style={{
-          ...revealStyle(shown, 80),
           // 展开时锁定为胶囊宽度，蓝色标题行与深色选项卡向右溢出但不参与布局
           width: engaged && pillWidth ? `${pillWidth}px` : undefined,
         }}
@@ -291,7 +263,7 @@ function TasksActions({ active }: { active: boolean }) {
           }}
           className={cn(
             // 必须用显式 24px 圆角：rounded-full 的超大圆角与内联底部圆角混用会被浏览器整体缩放，产生蛋形变形
-            "flex h-12 items-center gap-2 whitespace-nowrap rounded-[24px] bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 outline-none transition-[background-color,box-shadow,transform] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-ring/50",
+            "flex h-12 items-center gap-2 whitespace-nowrap rounded-[24px] bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 outline-none transition-[background-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/50",
             engaged ? "absolute left-0 top-0 z-10" : "relative",
             !menuOpen && "hover:scale-[1.02] active:scale-95",
           )}
@@ -305,7 +277,7 @@ function TasksActions({ active }: { active: boolean }) {
           <CalendarPlus className="h-5 w-5 shrink-0" />
           <span className="leading-none">新建任务</span>
           <ChevronDown
-            className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-300", menuOpen && "rotate-180")}
+            className={cn("ml-auto h-4 w-4 shrink-0 transition-transform duration-150", menuOpen && "rotate-180")}
           />
         </motion.button>
 
@@ -339,9 +311,9 @@ function TasksActions({ active }: { active: boolean }) {
                     initial={reduceMotion ? false : { opacity: 0, y: -6 }}
                     animate={{ opacity: menuOpen ? 1 : 0, y: menuOpen ? 0 : -6 }}
                     transition={{
-                      duration: reduceMotion ? 0.12 : 0.24,
+                      duration: reduceMotion ? 0 : 0.18,
                       ease: [0.22, 1, 0.36, 1],
-                      delay: menuOpen ? 0.06 + i * 0.05 : 0,
+                      delay: menuOpen && !reduceMotion ? i * 0.025 : 0,
                     }}
                     className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-surface focus-visible:bg-surface focus-visible:outline-none"
                   >
@@ -362,33 +334,12 @@ function TasksActions({ active }: { active: boolean }) {
 
 /**
  * 顶栏系统日志功能区：暂停/继续 / 导出 / 清空。
- * 与客户端页一致——仅在 /logs 挂载于条件插槽，采用两阶段过渡：
- * 1) 先渲染上一页（首页样式）的四个动作按钮，令其向左收拢、变淡并模糊离场（回收动画）；
- * 2) 待其完全消失后，日志三个功能键再从左到右逐个模糊渐显展开。
- * 离开日志页时，由目标页工具栏（如 HomeActions 的 fromLogs 分支）负责回放日志按钮的收拢。
+ * 到达路由时挂载真正的操作按钮，不回放上一页按钮。
  */
 function LogsActions() {
   const ctx = useLogs()
-  // 0: 渲染首页四键（静止） 1: 四键向左收拢离场 2: 展示日志功能键
-  const [stage, setStage] = useState<0 | 1 | 2>(0)
-  const [keysIn, setKeysIn] = useState(false)
   // 清空按钮的二次确认态：首次点击展开为「确认清空」胶囊，再次点击才真正清空
   const [confirmClear, setConfirmClear] = useState(false)
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setStage(1)) // 触发收拢离场
-    const toKeys = setTimeout(() => setStage(2), 470) // 离场完成后展示功能键
-    return () => {
-      cancelAnimationFrame(raf)
-      clearTimeout(toKeys)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (stage !== 2) return
-    const raf = requestAnimationFrame(() => setKeysIn(true))
-    return () => cancelAnimationFrame(raf)
-  }, [stage])
 
   // 展开确认后若 3.5s 内无操作则自动收起，避免误触后一直停留
   useEffect(() => {
@@ -396,35 +347,6 @@ function LogsActions() {
     const t = setTimeout(() => setConfirmClear(false), 3500)
     return () => clearTimeout(t)
   }, [confirmClear])
-
-  // 阶段 0/1：渲染首页四个动作按钮，并执行向左收拢 + 变淡 + 模糊离场
-  if (stage < 2) {
-    const merging = stage === 1
-    const mergeBtns = [
-      { key: "add", Icon: Plus, accent: false },
-      { key: "filter", Icon: SlidersHorizontal, accent: false },
-      { key: "db", Icon: Database, accent: true },
-      { key: "terminal", Icon: SquareTerminal, accent: false },
-    ]
-    return (
-      <div className="flex items-center gap-3">
-        {mergeBtns.map((b, i) => (
-          <span
-            key={b.key}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface text-foreground"
-            style={{
-              transform: merging ? `translateX(-${i * 60}px) scale(0.92)` : "translateX(0) scale(1)",
-              opacity: merging ? 0 : 1,
-              filter: merging ? "blur(6px)" : "blur(0px)",
-              transition: "transform 440ms cubic-bezier(0.4,0,1,1), opacity 440ms ease-in, filter 440ms ease-in",
-            }}
-          >
-            <b.Icon className={cn("h-5 w-5", b.accent && "text-primary")} />
-          </span>
-        ))}
-      </div>
-    )
-  }
 
   const live = ctx?.live ?? true
   const buttons = ctx
@@ -455,16 +377,15 @@ function LogsActions() {
     setConfirmClear(false)
   }
 
-  // 阶段 2：日志功能键由左到右逐个展开
   return (
     <div className="flex items-center gap-3">
-      {buttons.map((b, i) => (
-        <Reveal show={keysIn} delay={i * 75} key={b.key}>
+      {buttons.map((b) => (
+        <Reveal key={b.key}>
           <button
             type="button"
             onClick={b.onClick}
             className={cn(
-              "flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-all duration-300 ease-out hover:scale-[1.02] active:scale-95",
+              "flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-all duration-150 ease-out hover:scale-[1.02] active:scale-95",
               b.accent
                 ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
                 : "bg-surface text-foreground hover:bg-muted",
@@ -478,7 +399,7 @@ function LogsActions() {
 
       {/* 清空按钮：图标锚定在左，点击后按钮自身宽度增长、向右扩展成胶囊并显示「确认清空」。
           在流内布局（非绝对定位），扩展时占用右侧空白，不会覆盖相邻的导出按钮。 */}
-      <Reveal show={keysIn} delay={buttons.length * 75}>
+      <Reveal>
         <button
           type="button"
           onClick={handleClear}
@@ -488,7 +409,7 @@ function LogsActions() {
             // 图标左边缘用固定的 pl-[14px] 锚定：圆形按钮宽 48px、图标 20px，
             // 14+10=24 恰为半径，收起态图标居中；展开态沿用同一 pl，图标位置完全不动，
             // 仅文字向右伸缩，避免收回时图标左移再归位的跳动
-            "flex h-12 items-center overflow-hidden whitespace-nowrap rounded-full pl-[14px] text-sm font-medium transition-all duration-300 ease-out active:scale-95",
+            "flex h-12 items-center overflow-hidden whitespace-nowrap rounded-full pl-[14px] text-sm font-medium transition-all duration-150 ease-out active:scale-95",
             confirmClear
               ? "gap-2 bg-negative pr-4 text-primary-foreground shadow-lg shadow-negative/25"
               : "gap-0 bg-surface pr-[14px] text-foreground hover:bg-negative/15 hover:text-negative",
@@ -531,11 +452,11 @@ function ExpandableLabel({ expanded, children, className }: { expanded: boolean;
     <span
       aria-hidden="true"
       className={cn(
-        "shrink-0 overflow-hidden whitespace-nowrap text-sm font-medium leading-none transition-[width,margin-left,opacity,filter] duration-300 ease-linear motion-reduce:transition-none",
-        expanded ? "ml-1.5 opacity-100 blur-0" : "ml-0 opacity-0 blur-[4px]",
+        "shrink-0 overflow-hidden whitespace-nowrap text-sm font-medium leading-none motion-label",
+        expanded ? "ml-1.5 opacity-100 blur-0" : "ml-0 opacity-0 blur-[2px]",
         className,
       )}
-      style={{ width: expanded ? `${labelWidth}px` : "0px" }}
+      style={{ width: expanded ? (labelWidth ? `${labelWidth}px` : "auto") : "0px" }}
     >
       <span ref={labelRef} className="inline-block">
         {children}
@@ -576,7 +497,7 @@ function IconButton({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={cn(
-        "relative flex h-12 items-center justify-start rounded-full bg-surface px-3.5 text-foreground transition-colors duration-300 ease-out hover:bg-muted",
+        "relative flex h-12 items-center justify-start rounded-full bg-surface px-3.5 text-foreground transition-colors duration-150 ease-out hover:bg-muted",
         compact && "shrink-0 max-md:h-10 max-md:px-2.5",
       )}
     >
@@ -624,7 +545,7 @@ function NotificationIsland({ onOpen }: { onOpen?: () => void }) {
       data-notification-state={expanded ? "error" : "idle"}
       aria-live="polite"
       className={cn(
-        "relative flex h-10 flex-row-reverse items-center overflow-hidden rounded-full border transition-[flex-basis,min-width,background-color,border-color,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:h-13",
+        "relative flex h-10 flex-row-reverse items-center overflow-hidden rounded-full border transition-[flex-basis,min-width,background-color,border-color,box-shadow] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:h-13",
         // 下限为铃铛、重连、设置三枚按钮加间距与描边，收窄时只截断文案。
         expanded ? "min-w-30 basis-[27rem] border-negative/35 bg-card/95 shadow-xl shadow-negative/10 md:min-w-33" : "min-w-0 basis-10 border-transparent bg-surface md:basis-13",
       )}
@@ -633,7 +554,7 @@ function NotificationIsland({ onOpen }: { onOpen?: () => void }) {
         type="button"
         onClick={expanded ? undefined : onOpen}
         className={cn(
-          "relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors duration-300 md:size-13",
+          "relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors duration-150 md:size-13",
           expanded ? "text-negative" : "text-foreground",
         )}
         aria-label={expanded ? "服务端连接已断开" : "通知中心"}
@@ -644,7 +565,7 @@ function NotificationIsland({ onOpen }: { onOpen?: () => void }) {
       {/* 文案先让出空间；铃铛、重连和设置的点击区不参与收缩。 */}
       <div
         aria-hidden={!expanded}
-        className={cn("w-0 min-w-0 flex-1 overflow-hidden transition-[opacity,transform,filter] duration-500 motion-reduce:transition-none", expanded ? "translate-x-0 opacity-100 blur-0 delay-150" : "-translate-x-2 opacity-0 blur-sm")}
+        className={cn("w-0 min-w-0 flex-1 overflow-hidden transition-[opacity,transform,filter] duration-200 motion-reduce:transition-none", expanded ? "translate-x-0 opacity-100 blur-0" : "-translate-x-2 opacity-0 blur-sm")}
       >
         <div className="pl-[1.125rem] pr-1" title={error ?? undefined}>
           <p className="truncate text-[13px] font-semibold text-foreground">服务端连接已断开</p>
@@ -707,7 +628,7 @@ function TokenPill() {
       style={{
         // 折叠时右侧内边距归零，容器收成一个正圆；展开时补足右内边距，成为胶囊
         paddingRight: shown ? 16 : 6,
-        transition: "padding-right 620ms cubic-bezier(0.22,1,0.36,1)",
+        transition: "padding-right 420ms cubic-bezier(0.22,1,0.36,1)",
       }}
     >
       {/* 头像：始终可见，作为圆形本体 */}
@@ -728,7 +649,7 @@ function TokenPill() {
           // 必须用 minmax(0, …)：fr 轨道默认最小尺寸为 auto(min-content)，
           // 会残留内容最小宽度导致折叠时右侧多出一块，minmax 强制最小为 0 才能收成正圆
           gridTemplateColumns: shown ? "minmax(0, 1fr)" : "minmax(0, 0fr)",
-          transition: "grid-template-columns 620ms cubic-bezier(0.22,1,0.36,1)",
+          transition: "grid-template-columns 420ms cubic-bezier(0.22,1,0.36,1)",
         }}
       >
         <div className="flex min-w-0 items-center gap-2 overflow-hidden pl-2">
@@ -738,9 +659,9 @@ function TokenPill() {
               className="whitespace-nowrap text-sm font-semibold"
               style={{
                 opacity: shown ? 1 : 0,
-                filter: shown ? "blur(0px)" : "blur(6px)",
-                transition: "opacity 460ms ease-out, filter 460ms ease-out",
-                transitionDelay: shown ? "300ms" : "0ms",
+                filter: shown ? "blur(0px)" : "blur(2px)",
+                transition: "opacity 260ms ease-out, filter 260ms ease-out",
+                transitionDelay: shown ? "80ms" : "0ms",
               }}
             >
               {userName}
@@ -750,9 +671,9 @@ function TokenPill() {
               className="whitespace-nowrap text-xs text-muted-foreground"
               style={{
                 opacity: shown ? 1 : 0,
-                filter: shown ? "blur(0px)" : "blur(6px)",
-                transition: "opacity 460ms ease-out, filter 460ms ease-out",
-                transitionDelay: shown ? "400ms" : "0ms",
+                filter: shown ? "blur(0px)" : "blur(2px)",
+                transition: "opacity 260ms ease-out, filter 260ms ease-out",
+                transitionDelay: shown ? "120ms" : "0ms",
               }}
             >
               {greeting}
@@ -764,8 +685,8 @@ function TokenPill() {
             style={{
               // X 在展开后顺势旋转一整圈就位
               transform: shown ? "rotate(360deg)" : "rotate(0deg)",
-              transition: "transform 700ms cubic-bezier(0.22,1,0.36,1)",
-              transitionDelay: shown ? "260ms" : "0ms",
+              transition: "transform 360ms cubic-bezier(0.22,1,0.36,1)",
+              transitionDelay: shown ? "70ms" : "0ms",
             }}
           >
             <X className="h-4 w-4" />
@@ -776,204 +697,16 @@ function TokenPill() {
   )
 }
 
-/** 入场揭示样式：从左到右逐个展开（模糊到清晰 + 轻微右移就位） */
-function revealStyle(show: boolean, delay: number): React.CSSProperties {
-  return {
-    transform: show ? "translateX(0)" : "translateX(-14px)",
-    opacity: show ? 1 : 0,
-    filter: show ? "blur(0px)" : "blur(8px)",
-    transition:
-      "transform 520ms cubic-bezier(0.22,1,0.36,1), opacity 520ms ease-out, filter 520ms ease-out",
-    transitionDelay: show ? `${delay}ms` : "0ms",
-  }
+/** 只在动作组首次挂载时播放，不推迟可点击时间。 */
+function Reveal({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <span className={cn("inline-flex motion-action", className)}>{children}</span>
 }
 
-/** 入场揭示容器：包裹单个功能键，驱动其逐字模糊渐显展开 */
-function Reveal({
-  show,
-  delay,
-  className,
-  children,
-}: {
-  show: boolean
-  delay: number
-  className?: string
-  children: React.ReactNode
-}) {
-  return (
-    <span className={cn("inline-flex", className)} style={revealStyle(show, delay)}>
-      {children}
-    </span>
-  )
-}
-
-/**
- * 首页的动作按钮组。
- * 从客户端返回时（fromClients）执行逆向过渡：
- * 1) 先渲染客户端标签，其右侧按钮向最左侧「客户端」合并并伴随变淡 + 模糊离场（「客户端」本身也模糊渐出）；
- * 2) 待其完全消失后，首页功能键从左到右逐个展开（由浅到深、模糊到清晰）。
- */
-function HomeActions({ fromClients, fromLogs }: { fromClients: boolean; fromLogs: boolean }) {
+function HomeActions() {
   const actions = useTopbarActions()
-  // 离场回放保留客户端页真实选中的标签，避免蓝色胶囊闪现归位到首项
-  const activeTab = useClientTabs()?.active ?? 0
-  // 选中胶囊与标签的展开宽度：必须在首帧绘制前量取并写入 state。
-  // 只写 ref 不会重渲染，绘制出的起始宽度仍是 auto，而 auto → 3rem 不可插值，
-  // 合并帧就会直接闪成圆形；锁定成显式像素后宽度才有可过渡的起点。
-  const [exitWidths, setExitWidths] = useState<{ pill: number; label: number } | null>(null)
-  const exitPillRef = useRef<HTMLSpanElement>(null)
-  const exitLabelRef = useRef<HTMLSpanElement>(null)
-  // 是否需要先回放「上一页按钮收拢离场」再展示首页功能键
-  const reverse = fromClients || fromLogs
-  // 0: 渲染上一页按钮（静止） 1: 向左合并离场 2: 展示首页功能键
-  const [stage, setStage] = useState<0 | 1 | 2>(reverse ? 0 : 2)
-  // 初值恒为「未入场」：无论从客户端/日志返回，还是首页 ↔ 脚本安装切换，
-  // 都从模糊轻移态开始逐个揭示，保证每次进入页面顶栏都有一致的切入动画。
-  const [keysIn, setKeysIn] = useState(false)
-
-  // 从客户端返回：绘制前锁定胶囊与标签的展开宽度（48px 为收起态圆形下限）
-  useLayoutEffect(() => {
-    if (!fromClients || stage !== 0 || exitWidths) return
-    const pill = exitPillRef.current
-    const label = exitLabelRef.current
-    if (!pill || !label) return
-    setExitWidths({
-      pill: Math.max(48, Math.ceil(pill.getBoundingClientRect().width)),
-      label: Math.max(0, Math.ceil(label.getBoundingClientRect().width)),
-    })
-  }, [fromClients, stage, exitWidths])
-
-  // 离场途中又切到首页/脚本安装等共用工具栏的页面时，立即结束回放，
-  // 避免客户端标签残留在新页面顶栏
-  useEffect(() => {
-    if (!reverse && stage < 2) setStage(2)
-  }, [reverse, stage])
-
-  // 宽度锁定后先让展开态真实绘制一帧，再触发收拢，width 过渡才有起点
-  useEffect(() => {
-    if (!reverse) return
-    if (!fromLogs && !exitWidths) return // 客户端标签尚未量取完成，先保持展开态
-    let inner = 0
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setStage(1)) // 触发合并离场
-    })
-    return () => {
-      cancelAnimationFrame(outer)
-      cancelAnimationFrame(inner)
-    }
-  }, [reverse, fromLogs, exitWidths])
-
-  // 揭示计时从合并开始起算，避免测量与等待帧挤占离场动画时长
-  useEffect(() => {
-    if (stage !== 1) return
-    const toKeys = setTimeout(() => setStage(2), 470) // 离场完成后展示功能键
-    return () => clearTimeout(toKeys)
-  }, [stage])
-
-  useEffect(() => {
-    if (stage !== 2 || keysIn) return
-    const raf = requestAnimationFrame(() => setKeysIn(true))
-    return () => cancelAnimationFrame(raf)
-  }, [stage, keysIn])
-
-  // 阶段 0/1（从日志返回）：日志三个功能键向左收拢，伴随变淡与模糊离场
-  if (stage < 2 && fromLogs) {
-    const merging = stage === 1
-    const logsMerge = [
-      { key: "toggle", Icon: Pause, accent: true },
-      { key: "export", Icon: Download, accent: false },
-      { key: "clear", Icon: Trash2, accent: false },
-    ]
-    return (
-      <div className="flex items-center gap-3">
-        {logsMerge.map((b, i) => (
-          <span
-            key={b.key}
-            className={cn(
-              "flex h-12 items-center justify-center rounded-full px-4",
-              b.accent
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-                : "bg-surface text-foreground",
-            )}
-            style={{
-              transform: merging ? `translateX(-${i * 64}px) scale(0.92)` : "translateX(0) scale(1)",
-              opacity: merging ? 0 : 1,
-              filter: merging ? "blur(6px)" : "blur(0px)",
-              transition: "transform 440ms cubic-bezier(0.4,0,1,1), opacity 440ms ease-in, filter 440ms ease-in",
-            }}
-          >
-            <b.Icon className="h-5 w-5" />
-          </span>
-        ))}
-      </div>
-    )
-  }
-
-  // 阶段 0/1（从客户端返回）：先按真实选中项还原标签排布，选中胶囊原地收回圆形，
-  // 随后整组向左合并、变淡模糊离场——任何选中项都不闪现归位到首项
-  if (stage < 2) {
-    const merging = stage === 1
-    // 未量取完成时用 auto 保持自然展开态，量取后换成显式像素以便平滑收回
-    const exitPillWidth = exitWidths ? `${exitWidths.pill}px` : "auto"
-    const exitLabelWidth = exitWidths ? `${exitWidths.label}px` : "auto"
-    return (
-      <div className="flex items-center gap-2">
-        {clientTabs.map((t, i) => {
-          const Icon = t.icon
-          const isActive = i === activeTab
-          return (
-            <span
-              key={t.id}
-              ref={isActive ? exitPillRef : undefined}
-              className={cn(
-                "flex h-12 items-center justify-start overflow-hidden rounded-full px-3.5",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-                  : "border border-border bg-surface/70 text-foreground",
-              )}
-              style={{
-                // 选中项从锁定的展开宽度收回圆形（与标签文字同步），其余保持圆形；随后全部向最左侧靠拢堆叠
-                width: isActive ? (merging ? "3rem" : exitPillWidth) : "auto",
-                transform: merging ? `translateX(-${i * 60}px) scale(0.92)` : "translateX(0) scale(1)",
-                opacity: merging ? 0 : 1,
-                filter: merging ? "blur(6px)" : "blur(0px)",
-                // 宽度用 300ms 减速曲线先收回（此时仍基本不透明，收展过程清晰可见），
-                // 位移/淡出/模糊沿用 440ms 加速离场曲线，收完再淡出
-                transition:
-                  "width 300ms cubic-bezier(0.22,1,0.36,1), transform 440ms cubic-bezier(0.4,0,1,1), opacity 440ms ease-in, filter 440ms ease-in",
-              }}
-            >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                <Icon className="h-5 w-5" />
-              </span>
-              {isActive && (
-                <span
-                  ref={exitLabelRef}
-                  className={cn(
-                    "shrink-0 overflow-hidden whitespace-nowrap text-sm font-medium leading-none",
-                    merging ? "ml-0 opacity-0 blur-[4px]" : "ml-1.5 opacity-100 blur-0",
-                  )}
-                  style={{
-                    width: merging ? "0px" : exitLabelWidth,
-                    // 文字宽度/间距与胶囊本体同曲线收回；淡出跟随整体离场节奏
-                    transition:
-                      "width 300ms cubic-bezier(0.22,1,0.36,1), margin-left 300ms cubic-bezier(0.22,1,0.36,1), opacity 440ms ease-in, filter 440ms ease-in",
-                  }}
-                >
-                  {t.label}
-                </span>
-              )}
-            </span>
-          )
-        })}
-      </div>
-    )
-  }
-
-  // 阶段 2：首页功能键由左到右展开
   return (
     <>
-      <Reveal show={keysIn} delay={0}>
+      <Reveal>
         <button
           aria-label="添加客户端"
           onClick={actions?.openAdd}
@@ -985,15 +718,15 @@ function HomeActions({ fromClients, fromLogs }: { fromClients: boolean; fromLogs
 
       <div className="flex items-center gap-3">
         {/* 筛选按钮本体会原位长成筛选卡片；提升 Reveal 层级，避免被同排按钮的 transform 叠在后面 */}
-        <Reveal show={keysIn} delay={70} className="relative z-20">
+        <Reveal className="relative z-20">
           <FilterMenu />
         </Reveal>
-        <Reveal show={keysIn} delay={140}>
+        <Reveal>
           <IconButton label="数据库管理" expandLabel="数据库管理">
             <Database className="h-5 w-5 text-primary" />
           </IconButton>
         </Reveal>
-        <Reveal show={keysIn} delay={210}>
+        <Reveal>
           <IconButton label="远程终端" expandLabel="远程终端" onClick={actions?.openTerminal}>
             <SquareTerminal className="h-5 w-5" />
           </IconButton>
@@ -1009,15 +742,10 @@ function TopbarTab({
   tab,
   isActive,
   onSelect,
-  show,
-  delay,
 }: {
   tab: (typeof clientTabs)[number]
   isActive: boolean
   onSelect: () => void
-  /** 入场是否完成（驱动从左到右逐个展开） */
-  show: boolean
-  delay: number
 }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -1035,20 +763,11 @@ function TopbarTab({
       onMouseLeave={() => setHovered(false)}
       aria-current={isActive ? "true" : undefined}
       className={cn(
-        "flex h-12 items-center justify-start rounded-full px-3.5",
+        "motion-action flex h-12 items-center justify-start rounded-full px-3.5 transition-colors",
         isActive
           ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
           : "border border-border bg-surface/70 text-foreground hover:bg-muted",
       )}
-      style={{
-        // 入场：从左到右逐个展开（透明度由浅到深 + 模糊到清晰 + 轻微右移就位）
-        transform: show ? "translateX(0)" : "translateX(-14px)",
-        opacity: show ? 1 : 0,
-        filter: show ? "blur(0px)" : "blur(8px)",
-        transition:
-          "transform 520ms cubic-bezier(0.22,1,0.36,1), opacity 520ms ease-out, filter 520ms ease-out, background-color 300ms ease-out",
-        transitionDelay: show ? `${delay}ms` : "0ms",
-      }}
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">
         <Icon className="h-5 w-5" />
@@ -1058,63 +777,9 @@ function TopbarTab({
   )
 }
 
-/**
- * 客户端页顶栏动作区：
- * 1) 延续首页的四个动作按钮（含加号），向左侧第一个按钮收拢、合并，伴随变淡与模糊后消失；
- * 2) 待其完全消失后，客户端标签从左到右逐个展开（由浅到深、模糊到清晰）。
- */
+/** 客户端页只渲染一组真实标签；离开时不重建副本，返回时沿用实际选中项。 */
 function ClientsActions() {
   const ctx = useClientTabs()
-  // 0: 静止（与首页一致） 1: 收拢合并离场 2: 展示标签
-  const [stage, setStage] = useState<0 | 1 | 2>(0)
-  const [tabsIn, setTabsIn] = useState(false)
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setStage(1)) // 触发收拢离场
-    const toTabs = setTimeout(() => setStage(2), 470) // 离场完成后切换到标签
-    return () => {
-      cancelAnimationFrame(raf)
-      clearTimeout(toTabs)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (stage !== 2) return
-    const raf = requestAnimationFrame(() => setTabsIn(true))
-    return () => cancelAnimationFrame(raf)
-  }, [stage])
-
-  // 阶段 0/1：渲染首页四个动作按钮，并执行向左收拢 + 变淡 + 模糊离场
-  if (stage < 2) {
-    const merging = stage === 1
-    const mergeBtns = [
-      { key: "add", Icon: Plus, accent: false },
-      { key: "filter", Icon: SlidersHorizontal, accent: false },
-      { key: "db", Icon: Database, accent: true },
-      { key: "terminal", Icon: SquareTerminal, accent: false },
-    ]
-    return (
-      <div className="flex items-center gap-3">
-        {mergeBtns.map((b, i) => (
-          <span
-            key={b.key}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-surface text-foreground"
-            style={{
-              // 全部向最左侧的加号按钮靠拢并堆叠，伴随变淡与模糊
-              transform: merging ? `translateX(-${i * 60}px) scale(0.92)` : "translateX(0) scale(1)",
-              opacity: merging ? 0 : 1,
-              filter: merging ? "blur(6px)" : "blur(0px)",
-              transition: "transform 440ms cubic-bezier(0.4,0,1,1), opacity 440ms ease-in, filter 440ms ease-in",
-            }}
-          >
-            <b.Icon className={cn("h-5 w-5", b.accent && "text-primary")} />
-          </span>
-        ))}
-      </div>
-    )
-  }
-
-  // 阶段 2：客户端标签从左到右逐个展开
   return (
     <div className="flex flex-wrap items-center gap-2">
       {clientTabs.map((t, i) => (
@@ -1123,8 +788,6 @@ function ClientsActions() {
           tab={t}
           isActive={ctx?.active === i}
           onSelect={() => ctx?.select(i)}
-          show={tabsIn}
-          delay={i * 95}
         />
       ))}
     </div>
@@ -1138,6 +801,7 @@ function ClientsActions() {
  */
 function AIModeButton({ onClick }: { onClick?: (trigger?: HTMLElement | React.MouseEvent<HTMLElement>) => void }) {
   const [hovered, setHovered] = useState(false)
+  const { reduceMotion } = useMotionPreference()
 
   return (
     <button
@@ -1145,11 +809,11 @@ function AIModeButton({ onClick }: { onClick?: (trigger?: HTMLElement | React.Mo
       onClick={(e) => onClick?.(e.currentTarget)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="group relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface transition-all duration-300 hover:border-primary/45 hover:shadow-[0_0_24px_-8px_var(--primary)] active:scale-95 md:ml-1 md:h-12 md:w-auto md:gap-2 md:px-4.5"
+      className="group relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface transition-all duration-150 hover:border-primary/45 hover:shadow-[0_0_24px_-8px_var(--primary)] active:scale-95 md:ml-1 md:h-12 md:w-auto md:gap-2 md:px-4.5"
     >
       {/* 悬浮像素星芒：LED 点阵随指针点亮 */}
-      <PixelStardust active={hovered} />
-      <Dna className="relative h-4.5 w-4.5 text-primary transition-transform duration-500 ease-out group-hover:rotate-90 group-active:rotate-180" />
+      <PixelStardust active={hovered && !reduceMotion} />
+      <Dna className="relative h-4.5 w-4.5 text-primary transition-transform duration-200 ease-out group-hover:rotate-90 group-active:rotate-180" />
       <span className="sr-only whitespace-nowrap text-sm font-medium md:not-sr-only md:relative">AI Mode</span>
     </button>
   )
@@ -1165,16 +829,6 @@ export function Topbar() {
   const onTasks = !!pathname && pathname.startsWith("/tasks")
   // 系统日志功能区仅在「系统日志」页面常驻
   const onLogs = !!pathname && pathname.startsWith("/logs")
-  // 记录上一个路由：用于判断首页是否「从客户端返回」，从而播放逆向过渡动画。
-  // 此处在渲染时读取的仍是切换前的旧值（effect 在渲染后才更新），正好对应过渡帧。
-  const prevPathRef = useRef<string | null>(null)
-  const cameFromClients = prevPathRef.current?.startsWith("/clients") ?? false
-  const cameFromLogs = prevPathRef.current?.startsWith("/logs") ?? false
-
-  useEffect(() => {
-    prevPathRef.current = pathname ?? null
-  }, [pathname])
-
   return (
     // 固定 min-h-14：无论首页（含 h-14 加号）还是客户端页（h-12 标签），
     // 行高都锁定为 56px，避免切换时 items-center 基线变化导致顶栏整体上移。
@@ -1183,17 +837,13 @@ export function Topbar() {
       <TokenPill />
       <PluginsActions active={onPlugins} />
       <TasksActions active={onTasks} />
-      {/* 不加 key：首页 ↔ 脚本安装 ↔ 健康中心为同一套工具栏，组件复用、keysIn 保持为 true，
-          工具栏未变时不重放揭示动画（避免上方按钮无变化却动画的突兀感）。
-          从客户端/日志返回时 HomeActions 是重新挂载（那些页面渲染的是别的组件），
-          逆向收拢+揭示动画照常由 reverse 逻辑触发。
-          日志与客户端一样占用条件插槽（互斥挂载），以便切入时先回放上一页按钮的收拢离场。 */}
+      {/* 相同功能区跨路由复用，只有真实动作组发生变化时才揭示。 */}
       {onClients ? (
         <ClientsActions />
       ) : onLogs ? (
         <LogsActions />
       ) : onPlugins || onTasks ? null : (
-        <HomeActions fromClients={cameFromClients} fromLogs={cameFromLogs} />
+        <HomeActions />
       )}
       </div>
 

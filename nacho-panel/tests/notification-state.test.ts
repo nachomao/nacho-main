@@ -38,7 +38,7 @@ test("通知组以同一批卡片执行 iOS 式弹簧堆叠过渡", () => {
   const stackSource = drawerSource.slice(drawerSource.indexOf("function NotificationStack"))
   assert.doesNotMatch(stackSource, /return \(\) => cleanups\.forEach/)
   assert.match(stackSource, /useLayoutEffect\(\(\) => \(\) => \{\s*activeAnimations\.current\.forEach\(\(cancel\) => cancel\(\)\)\s*\}, \[\]\)/)
-  assert.match(drawerSource, /cubic-bezier\(0\.22, 1, 0\.36, 1\)/)
+  assert.match(drawerSource, /duration: motionMs\.overlayIn,\s*easing: easeOut/)
   assert.match(drawerSource, /items\.map\(\(item, index\)/)
 })
 

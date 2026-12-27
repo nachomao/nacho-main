@@ -61,9 +61,7 @@ export function AIIntro({
   const [stage, setStage] = useState<AIIntroStage>("surge")
   const [mountedFrame, setMountedFrame] = useState(false)
   const [progressReady, setProgressReady] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
   const handoffCalledRef = useRef(false)
-  const mountedAtRef = useRef<number>(Date.now())
   const uid = useId().replace(/:/g, "")
 
   const resolvedOrigin = useMemo(
@@ -88,88 +86,36 @@ export function AIIntro({
 
   const arc = useMemo(() => buildEnergyArcPath(resolvedOrigin), [resolvedOrigin])
 
-  const stageBirthRef = useRef<number>(0)
-
   const triggerHandoff = useCallback(() => {
     if (handoffCalledRef.current) return
     handoffCalledRef.current = true
-    stageBirthRef.current = typeof performance !== "undefined" ? performance.now() : Date.now()
     setStage("portal")
     onDone()
   }, [onDone])
 
-  const handleManualSkip = useCallback(() => {
-    // 忽略点击入口按钮瞬间可能残留的同源合成点击，满 220ms 后允许点击快进
-    if (Date.now() - mountedAtRef.current < 220) return
-    triggerHandoff()
-  }, [triggerHandoff])
-
   useEffect(() => {
-    mountedAtRef.current = Date.now()
     if (isReducedMotion()) {
-      const tDirect = window.setTimeout(() => triggerHandoff(), 50)
-      return () => window.clearTimeout(tDirect)
+      triggerHandoff()
+      return
     }
-    const start = performance.now()
-    stageBirthRef.current = start
-    let rafId = 0
-
     const tMount = window.setTimeout(() => {
-      stageBirthRef.current = performance.now()
+      if (handoffCalledRef.current) return
       setMountedFrame(true)
       setStage("helix")
-    }, 16)
+    }, AI_MODE_TIMING.HELIX_START_MS)
 
     const tProgress = window.setTimeout(() => {
       setProgressReady(true)
-    }, 48)
+    }, 32)
 
     const tLock = window.setTimeout(() => {
+      if (handoffCalledRef.current) return
       setStage("lock")
     }, AI_MODE_TIMING.LOCK_START_MS)
-
-    // 仅在无头自动化环境（navigator.webdriver）下补偿软件光栅化时间轴，真机浏览器完全交由原生 GPU 合成器以 60/120fps 运行
-    const isWebDriver = typeof navigator !== "undefined" && navigator.webdriver === true
-    let intervalId: number | undefined
-    if (isWebDriver) {
-      const animBirthMap = new WeakMap<Animation, number>()
-      const syncTimeline = (now: number) => {
-        const root = rootRef.current
-        if (root && typeof root.getAnimations === "function") {
-          for (const anim of root.getAnimations({ subtree: true })) {
-            const timing = anim.effect?.getTiming()
-            if (timing?.iterations === Infinity) continue
-            let birth = animBirthMap.get(anim)
-            if (birth === undefined) {
-              const initialCur = typeof anim.currentTime === "number" ? anim.currentTime : 0
-              birth = now - Math.max(0, initialCur)
-              animBirthMap.set(anim, birth)
-            }
-            const elapsed = Math.max(0, now - birth)
-            const cur = anim.currentTime
-            if (cur === null || (typeof cur === "number" && cur < elapsed - 24)) {
-              try {
-                anim.currentTime = elapsed
-              } catch {
-                // 忽略只读时间轴异常
-              }
-            }
-          }
-        }
-      }
-      const loop = (now: number) => {
-        syncTimeline(now)
-        rafId = window.requestAnimationFrame(loop)
-      }
-      rafId = window.requestAnimationFrame(loop)
-      intervalId = window.setInterval(() => syncTimeline(performance.now()), 16)
-    }
 
     const tPortal = window.setTimeout(() => triggerHandoff(), AI_MODE_TIMING.PORTAL_HANDOFF_MS)
 
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId)
-      if (intervalId !== undefined) window.clearInterval(intervalId)
       window.clearTimeout(tMount)
       window.clearTimeout(tProgress)
       window.clearTimeout(tLock)
@@ -189,15 +135,14 @@ export function AIIntro({
 
   return (
     <div
-      ref={rootRef}
       aria-label="AI Mode 正在载入"
-      onClick={handleManualSkip}
+      onClick={triggerHandoff}
       className="relative flex h-full w-full select-none items-center justify-center overflow-hidden"
       style={{
-        // 卡片扩展全程（0 -> 640ms）保持外框连续可见，待中间主卡片完全展开（680ms）并露出原生边框后再平滑隐退叠层
+        // 扩展尾段交接外框，避免遮挡已就绪的工作台
         opacity: portalActive ? 0 : 1,
         transition: portalActive
-          ? `opacity 220ms ${EASE_PRECISION} ${Math.max(0, AI_MODE_TIMING.CARD_EXPAND_MS - 40)}ms`
+          ? `opacity 120ms ${EASE_PRECISION} ${AI_MODE_TIMING.PORTAL_OVERLAP_MS - 120}ms`
           : "none",
         pointerEvents: portalActive ? "none" : "auto",
       }}
@@ -208,9 +153,9 @@ export function AIIntro({
         className="pointer-events-none absolute inset-0 flex items-center justify-center"
         style={{
           opacity: portalActive ? 0 : entered ? 0.52 : 0,
-          filter: portalActive ? "blur(10px)" : "blur(0px)",
+          filter: portalActive ? "blur(3px)" : "blur(0px)",
           transform: portalActive ? "scale(1.08)" : entered ? "scale(1)" : "scale(0.96)",
-          transition: `opacity 380ms ease-out, filter 380ms ease-out, transform 620ms ${EASE_OUT}`,
+          transition: `opacity 180ms ease-out, filter 180ms ease-out, transform 180ms ${EASE_OUT}`,
         }}
       >
         <div
@@ -254,7 +199,7 @@ export function AIIntro({
             "linear-gradient(90deg, transparent 0%, rgba(147, 197, 253, 0.26) 22%, rgba(248, 250, 252, 0.82) 50%, rgba(147, 197, 253, 0.26) 78%, transparent 100%)",
           boxShadow: "0 0 18px 1px rgba(147, 197, 253, 0.22)",
           transition: portalActive
-            ? `width ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_OUT}, opacity 340ms ease-out, filter 340ms ease-out`
+            ? `width ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_OUT}, opacity 180ms ease-out, filter 180ms ease-out`
             : `width 680ms ${EASE_OUT} 40ms, opacity 300ms ease-out`,
         }}
       />
@@ -283,7 +228,7 @@ export function AIIntro({
           strokeWidth={entered ? 0.75 : 1.5}
           style={{
             opacity: entered ? 0 : 0.72,
-            transition: `r 660ms ${EASE_OUT}, opacity 620ms ease-out, stroke-width 620ms ease-out`,
+            transition: `r 180ms ${EASE_OUT}, opacity 180ms ease-out, stroke-width 180ms ease-out`,
           }}
         />
         <circle
@@ -296,7 +241,7 @@ export function AIIntro({
           strokeDasharray="3 6"
           style={{
             opacity: entered ? 0 : 0.42,
-            transition: `r 780ms ${EASE_OUT} 40ms, opacity 720ms ease-out 40ms`,
+            transition: `r 180ms ${EASE_OUT} 40ms, opacity 180ms ease-out 40ms`,
           }}
         />
 
@@ -310,7 +255,7 @@ export function AIIntro({
           strokeDashoffset={entered ? -arc.distance : 140}
           style={{
             opacity: portalActive ? 0 : entered ? 0 : 0.45,
-            transition: `stroke-dashoffset 520ms ${EASE_OUT}, opacity 480ms ease-out 120ms`,
+            transition: `stroke-dashoffset 180ms ${EASE_OUT}, opacity 180ms ease-out 20ms`,
           }}
         />
         <path
@@ -323,7 +268,7 @@ export function AIIntro({
           strokeDashoffset={entered ? -arc.distance : 96}
           style={{
             opacity: portalActive ? 0 : entered ? 0 : 0.88,
-            transition: `stroke-dashoffset 480ms ${EASE_OUT}, opacity 440ms ease-out 140ms`,
+            transition: `stroke-dashoffset 180ms ${EASE_OUT}, opacity 180ms ease-out 20ms`,
           }}
         />
       </svg>
@@ -356,7 +301,7 @@ export function AIIntro({
           opacity: entered ? 1 : 0,
           transition: portalActive
             ? `width ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_PRECISION}, height ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_PRECISION}, transform ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_PRECISION}, box-shadow ${AI_MODE_TIMING.CARD_EXPAND_MS}ms ${EASE_PRECISION}`
-            : `width 560ms ${EASE_OUT} 30ms, height 560ms ${EASE_OUT} 30ms, opacity 240ms ease-out`,
+            : `width 180ms ${EASE_OUT} 30ms, height 180ms ${EASE_OUT} 30ms, opacity 240ms ease-out`,
         }}
       >
         {/* 独立烟熏蓝宝石毛玻璃背景层：进入扩展阶段后 180ms 内快速透明化，将卡片底色无缝交接给下层中间卡片，避免遮挡新内容模糊渐显 */}
@@ -378,28 +323,28 @@ export function AIIntro({
           className="absolute left-0 top-0 z-10 h-3.5 w-3.5 rounded-tl-[3px] border-l-[1.5px] border-t-[1.5px] border-slate-200/75"
           style={{
             opacity: portalActive ? 0.22 : 0.85,
-            transition: "opacity 520ms ease-out",
+            transition: "opacity 180ms ease-out",
           }}
         />
         <span
           className="absolute right-0 top-0 z-10 h-3.5 w-3.5 rounded-tr-[3px] border-r-[1.5px] border-t-[1.5px] border-slate-200/75"
           style={{
             opacity: portalActive ? 0.22 : 0.85,
-            transition: "opacity 520ms ease-out",
+            transition: "opacity 180ms ease-out",
           }}
         />
         <span
           className="absolute bottom-0 left-0 z-10 h-3.5 w-3.5 rounded-bl-[3px] border-b-[1.5px] border-l-[1.5px] border-slate-200/75"
           style={{
             opacity: portalActive ? 0.22 : 0.85,
-            transition: "opacity 520ms ease-out",
+            transition: "opacity 180ms ease-out",
           }}
         />
         <span
           className="absolute bottom-0 right-0 z-10 h-3.5 w-3.5 rounded-br-[3px] border-b-[1.5px] border-r-[1.5px] border-slate-200/75"
           style={{
             opacity: portalActive ? 0.22 : 0.85,
-            transition: "opacity 520ms ease-out",
+            transition: "opacity 180ms ease-out",
           }}
         />
 
@@ -416,7 +361,7 @@ export function AIIntro({
               style={{
                 opacity: entered ? 1 : 0,
                 transform: entered ? "translateY(0)" : "translateY(4px)",
-                transition: `opacity 260ms ease-out 120ms, transform 360ms ${EASE_OUT} 120ms`,
+                transition: `opacity 260ms ease-out 20ms, transform 360ms ${EASE_OUT} 20ms`,
               }}
             >
               <span className="text-slate-400/55">01</span>
@@ -429,7 +374,7 @@ export function AIIntro({
               style={{
                 opacity: entered ? 1 : 0,
                 transform: entered ? "translateY(0)" : "translateY(4px)",
-                transition: `opacity 260ms ease-out 160ms, transform 360ms ${EASE_OUT} 160ms`,
+                transition: `opacity 260ms ease-out 20ms, transform 360ms ${EASE_OUT} 20ms`,
               }}
             >
               <span>SKILL</span>
@@ -444,7 +389,7 @@ export function AIIntro({
             style={{
               transform: entered ? "scale(1)" : "scale(0.84)",
               opacity: entered ? 1 : 0,
-              transition: `transform 560ms ${EASE_OUT}, opacity 240ms ease-out`,
+              transition: `transform 180ms ${EASE_OUT}, opacity 240ms ease-out`,
             }}
           >
             <svg
@@ -481,7 +426,7 @@ export function AIIntro({
                   opacity: entered ? 1 : 0,
                   transform: entered ? "scale(1)" : "scale(0.75)",
                   transformOrigin: "120px 120px",
-                  transition: `opacity 300ms ease-out, transform 520ms ${EASE_OUT}`,
+                  transition: `opacity 300ms ease-out, transform 180ms ${EASE_OUT}`,
                 }}
               />
 
@@ -491,7 +436,7 @@ export function AIIntro({
                   transformOrigin: "120px 120px",
                   transform: entered ? "rotate(0deg) scale(1)" : "rotate(-32deg) scale(0.88)",
                   opacity: entered ? 0.95 : 0,
-                  transition: `transform 820ms ${EASE_OUT}, opacity 240ms ease-out`,
+                  transition: `transform 180ms ${EASE_OUT}, opacity 240ms ease-out`,
                 }}
               >
                 <circle
@@ -522,7 +467,7 @@ export function AIIntro({
                   transformOrigin: "120px 120px",
                   transform: entered ? "rotate(0deg) scale(1)" : "rotate(42deg) scale(0.82)",
                   opacity: entered ? 0.92 : 0,
-                  transition: `transform 780ms ${EASE_OUT} 20ms, opacity 240ms ease-out`,
+                  transition: `transform 180ms ${EASE_OUT} 20ms, opacity 240ms ease-out`,
                 }}
               >
                 <circle
@@ -551,7 +496,7 @@ export function AIIntro({
                   transformOrigin: "120px 120px",
                   transform: entered ? "scale(1)" : "scale(0.86)",
                   opacity: entered ? 1 : 0,
-                  transition: `transform 600ms ${EASE_OUT} 40ms, opacity 240ms ease-out`,
+                  transition: `transform 180ms ${EASE_OUT} 40ms, opacity 240ms ease-out`,
                 }}
               >
                 <g transform="rotate(30 120 120)">
@@ -565,7 +510,7 @@ export function AIIntro({
                     strokeDasharray="290"
                     strokeDashoffset={entered ? 0 : 290}
                     style={{
-                      transition: `stroke-dashoffset 640ms ${EASE_OUT} 40ms`,
+                      transition: `stroke-dashoffset 180ms ${EASE_OUT} 40ms`,
                     }}
                   />
                   <circle cx="56" cy="120" r="2" fill="#f8fafc" fillOpacity="0.88" />
@@ -583,7 +528,7 @@ export function AIIntro({
                     strokeDasharray="290"
                     strokeDashoffset={entered ? 0 : 290}
                     style={{
-                      transition: `stroke-dashoffset 640ms ${EASE_OUT} 80ms`,
+                      transition: `stroke-dashoffset 180ms ${EASE_OUT} 80ms`,
                     }}
                   />
                   <circle cx="56" cy="120" r="2" fill="#93c5fd" fillOpacity="0.88" />
@@ -621,7 +566,7 @@ export function AIIntro({
                   stroke="rgba(248, 250, 252, 0.56)"
                   strokeWidth="0.95"
                   style={{
-                    transition: `r 480ms ${EASE_OUT} 100ms`,
+                    transition: `r 180ms ${EASE_OUT} 20ms`,
                   }}
                 />
                 <circle cx="120" cy="120" r={entered ? 6.5 : 3} fill="#93c5fd" fillOpacity="0.26" />
@@ -631,7 +576,7 @@ export function AIIntro({
                   r={entered ? 2.8 : 1.5}
                   fill="#ffffff"
                   style={{
-                    transition: `r 380ms ${EASE_OUT} 120ms`,
+                    transition: `r 180ms ${EASE_OUT} 20ms`,
                   }}
                 />
               </g>
@@ -651,7 +596,7 @@ export function AIIntro({
                   background:
                     "linear-gradient(105deg, transparent, rgba(248, 250, 252, 0.34), rgba(147, 197, 253, 0.25), transparent)",
                   transform: entered ? "translateX(280%)" : "translateX(-140%)",
-                  transition: `transform 760ms ${EASE_OUT} 180ms`,
+                  transition: `transform 180ms ${EASE_OUT} 20ms`,
                 }}
               />
             </div>
@@ -665,7 +610,7 @@ export function AIIntro({
                   background:
                     "linear-gradient(90deg, rgba(148, 163, 184, 0.35) 0%, rgba(147, 197, 253, 0.85) 65%, #f8fafc 100%)",
                   boxShadow: "0 0 10px rgba(147, 197, 253, 0.45)",
-                  transition: `width ${Math.max(300, AI_MODE_TIMING.PORTAL_HANDOFF_MS - 160)}ms cubic-bezier(0.22, 0.8, 0.32, 1)`,
+                  transition: `width ${AI_MODE_TIMING.PORTAL_HANDOFF_MS - 32}ms cubic-bezier(0.22, 0.8, 0.32, 1)`,
                 }}
               />
             </div>

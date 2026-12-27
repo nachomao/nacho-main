@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { motionMs } from "@/lib/motion-timing"
 import { useLocalSettings } from "@/components/local-settings-provider"
 import { useLocalControlServer } from "@/lib/local-control-server-client"
 import type { LocalAvatarId } from "@/lib/local-settings-schema"
@@ -174,13 +175,22 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setPhase("locked")
   }, [persistSnapshot])
 
+  // 解锁只在保存成功后触发；重新上锁会同步取消未完成的离场。
+  useEffect(() => {
+    if (phase !== "unlocking") return
+    if (settings.reduceMotion) {
+      setPhase("done")
+      return
+    }
+    const timer = window.setTimeout(() => setPhase("done"), motionMs.overlayOut)
+    return () => window.clearTimeout(timer)
+  }, [phase, settings.reduceMotion])
+
   const startUnlock = useCallback(() => {
     void (async () => {
       if (!await persistSnapshot({ ...snapshot.current, locked: false })) return
       await update({ onboardingCompleted: true })
       setPhase("unlocking")
-      // 与覆盖层离场动画时长保持一致，结束后卸载覆盖层。
-      window.setTimeout(() => setPhase("done"), 1050)
     })().catch(() => {
       setRecoveryError({ code: "write-failed", message: "本地初始化状态保存失败，请重试读取凭据。" })
       setPhase("recovery")
@@ -200,7 +210,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setAuthState(previewAuth)
     await update({ onboardingCompleted: true })
     setPhase("unlocking")
-    window.setTimeout(() => setPhase("done"), 1050)
   }, [persistSnapshot, update])
 
   const exitDeveloperPreview = useCallback(async () => {

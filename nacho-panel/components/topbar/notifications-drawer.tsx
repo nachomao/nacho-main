@@ -7,6 +7,7 @@ import { InlineExpandMenu } from "@/components/ui/inline-expand-menu"
 import { cn } from "@/lib/utils"
 import { nextNotificationDayNine, notificationCopyText } from "@/lib/notification-state"
 import { playNotificationAnimation } from "@/lib/notification-animation"
+import { motionMs, easeOut } from "@/lib/motion-timing"
 import { isReducedMotion } from "@/lib/motion-preference"
 
 type NoticeItem = {
@@ -63,8 +64,8 @@ const severityBorder = {
 } as const
 
 const springTiming = {
-  duration: 620,
-  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+  duration: motionMs.overlayIn,
+  easing: easeOut,
 } as const
 
 function formatRelativeTime(timestamp: number) {
@@ -228,7 +229,7 @@ function NotificationCard({
       cleanups.push(playNotificationAnimation(
         panelRef.current,
         [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "translateY(0)" }],
-        { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { duration: motionMs.tab, easing: easeOut },
       ))
     }
 
@@ -257,7 +258,7 @@ function NotificationCard({
       ref={cardRef}
       data-notification-stage={visibleStage}
       className={cn(
-        "relative isolate overflow-hidden rounded-3xl border bg-card/[0.94] bg-clip-padding shadow-xl shadow-background/30 backdrop-blur-[36px] backdrop-saturate-150 transition-[border-color,box-shadow,filter] duration-500",
+        "relative isolate overflow-hidden rounded-3xl border bg-card/[0.94] bg-clip-padding shadow-xl shadow-background/30 backdrop-blur-[36px] backdrop-saturate-150 transition-[border-color,box-shadow,filter] duration-[220ms]",
         severityBorder[notice.severity],
         visibleStage !== "compact" && "shadow-2xl shadow-background/40",
       )}
@@ -285,7 +286,7 @@ function NotificationCard({
           {visibleStage !== "compact" ? (
             <span className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
               {visibleStage === "full" ? "再次点击查看详细日志" : "点击收起通知"}
-              <ChevronDown className={cn("size-3.5 transition-transform duration-500", visibleStage === "log" && "rotate-180")} />
+              <ChevronDown className={cn("size-3.5 transition-transform duration-[220ms]", visibleStage === "log" && "rotate-180")} />
             </span>
           ) : null}
         </span>
@@ -406,7 +407,7 @@ function NotificationStack({
           { transform: `translate(${deltaX}px, ${deltaY}px) scale(${expanded || index !== 0 ? scaleX : 1}, ${expanded || index !== 0 ? scaleY : 1})`, opacity: before.opacity },
           { transform: "none", opacity },
         ],
-        { ...springTiming, delay: expanded ? Math.min(index, 7) * 48 : Math.min(items.length - index - 1, 7) * 24 },
+        { ...springTiming, delay: expanded ? Math.min(index, 4) * 12 : Math.min(items.length - index - 1, 4) * 8 },
       ))
     })
     activeAnimations.current = cleanups
@@ -418,7 +419,7 @@ function NotificationStack({
 
   return (
     <li data-notification-stack={expanded ? "expanded" : "collapsed"}>
-      <div inert={!expanded} aria-hidden={!expanded} className={cn("grid transition-[grid-template-rows,opacity] duration-500", expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+      <div inert={!expanded} aria-hidden={!expanded} className={cn("grid transition-[grid-template-rows,opacity] duration-[220ms]", expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
         <div className="overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-1 pb-2">
             <span className="text-xs font-medium text-muted-foreground">{items.length} 条通知</span>

@@ -33,13 +33,12 @@ export type MorphPlacement = (size: MorphSize, anchor: MorphRect, viewport: Morp
 
 type Controls = ReturnType<typeof animate>
 
-const OPEN_POSITION = { type: "spring", visualDuration: 0.35, bounce: 0 } as const
-const OPEN_SIZE = { type: "spring", visualDuration: 0.38, bounce: 0 } as const
-const CLOSE_POSITION = { type: "spring", visualDuration: 0.28, bounce: 0.1 } as const
-/** 约 230ms 回到锚点尺寸、300ms 越界最深（尺寸进度 -0.046），二次过冲仅 0.002，590ms 静止；越界最深时位置已落位 */
-const CLOSE_SIZE = { type: "spring", visualDuration: 0.36, bounce: 0.3 } as const
-const REFIT = { type: "spring", visualDuration: 0.26, bounce: 0 } as const
-const REDUCED = { duration: 0.16, ease: "easeOut" } as const
+const OPEN_POSITION = { type: "spring", duration: 0.25, bounce: 0 } as const
+const OPEN_SIZE = { type: "spring", duration: 0.26, bounce: 0 } as const
+const CLOSE_POSITION = { type: "spring", duration: 0.2, bounce: 0 } as const
+const CLOSE_SIZE = { type: "spring", duration: 0.23, bounce: 0.15 } as const
+const REFIT = { type: "spring", duration: 0.22, bounce: 0 } as const
+const REDUCED = { duration: 0 } as const
 /** 越界尺寸进度换算成整体缩放的倍率：-0.046 × 1.1 ≈ 缩小 5% */
 const LANDING_GAIN = 1.1
 /** 卡片固定 1px 描边：目标尺寸 = 内容尺寸 + 两侧描边 */
@@ -233,7 +232,7 @@ export function MorphPopover({
     void Promise.all(collapse).then(finish)
     // 只响应开合与挂载；其余输入都经 latest ref 读取最新值
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mounted])
+  }, [open, mounted, reduceMotion])
 
   useEffect(
     () => () => {

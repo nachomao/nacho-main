@@ -101,7 +101,7 @@ export function Toggle({
     >
       <span
         className={cn(
-          "absolute left-0.5 h-5 w-5 rounded-full transition-transform duration-200",
+          "absolute left-0.5 h-5 w-5 rounded-full motion-indicator",
           checked ? "translate-x-5 bg-primary-foreground" : "translate-x-0 bg-foreground",
         )}
       />

@@ -73,6 +73,7 @@ export function RevenueCard() {
               content={<ChartTooltip />}
             />
             <Area
+              isAnimationActive={false}
               type="monotone"
               dataKey="value"
               stroke="oklch(0.82 0.19 145)"
