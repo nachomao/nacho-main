@@ -332,101 +332,80 @@ html[data-desktop-shell][data-window-maximized] .window-surface {
 
 /* 瀹㈡埛绔潰鏉垮垏鎹㈠姩鐢汇€?   娉ㄦ剰锛氳繖浜涚被蹇呴』鏀惧湪 @layer utilities 涔嬪鐨勬櫘閫?CSS 涓€?   鍦?Tailwind v4 閲岋紝鍐欒繘 @layer utilities 鐨勮嚜瀹氫箟绫讳細琚綋浣滃伐鍏风被鍋氭寜闇€鐢熸垚锛?   鏈鍙潬妫€娴嬪埌鏃朵細琚墧闄わ紝瀵艰嚧鍔ㄧ敾閫€鍖栨垚鐬棿闂幇銆?*/
 
-/* 高频操作用可反向的短过渡。不缩放遮罩、窗口边缘或依赖实测尺寸的分段按钮。 */
-:where(button, a[href], [role='button']):not([role='switch'], .fixed, .absolute, .window-resize-handle) {
-  transition-duration: var(--motion-press);
-  transition-timing-function: var(--motion-ease);
-}
-
-:where(button, a[href], [role='button']):not([class*='transition-'], .fixed, .absolute),
-:where(button, a[href]).transition-colors {
-  transition-property: color, background-color, border-color, box-shadow, scale, opacity, fill, stroke;
-}
-
-:where(button, a[href], [role='button'], [role='tab']):focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  html:not([data-reduce-motion='true']) :where(button:enabled, a[href]):not(.fixed, .absolute, [role='switch'], [aria-pressed], [aria-expanded], [aria-current], [aria-disabled='true'], [class*='scale-']):hover {
-    scale: 1.012;
+/* 寰€鍚庡垏锛氬綋鍓嶅崱鐗囧悜涓婂钩绉荤鍦猴紝涓嬩竴寮犱粠涓嬫柟鍚戜笂骞崇Щ杩涘満 */
+@keyframes panel-enter-up {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
   }
 }
 
-html:not([data-reduce-motion='true']) :where(button:enabled, a[href]):not(.fixed, .absolute, [role='switch'], [aria-pressed], [aria-expanded], [aria-disabled='true']):active {
-  scale: 0.975;
+@keyframes panel-exit-up {
+  0% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
 }
 
-.motion-indicator {
-  transition: transform var(--motion-tab) var(--motion-ease), translate var(--motion-tab) var(--motion-ease),
-    scale var(--motion-tab) var(--motion-ease), width var(--motion-tab) var(--motion-ease),
-    opacity var(--motion-tab) ease-out, background-color var(--motion-tab) ease-out;
+/* 寰€鍓嶅垏锛氫笅涓€寮犱粠涓婃柟鍚戜笅骞崇Щ杩涘満锛屽綋鍓嶅崱鐗囧悜涓嬪钩绉荤鍦?*/
+@keyframes panel-enter-down {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
-.motion-label {
-  transition: width var(--motion-tab) var(--motion-ease), margin-left var(--motion-tab) var(--motion-ease),
-    opacity var(--motion-press) ease-out, filter var(--motion-press) ease-out;
+@keyframes panel-exit-down {
+  0% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
 }
 
-@keyframes motion-action {
-  from { opacity: 0.55; transform: translateY(-3px); }
+/* 鏍囬鍒囨崲锛氭柊鏂囧瓧浠庢ā绯?涓嬬Щ娓愬叆锛屾棫鏂囧瓧妯＄硦+涓婄Щ娓愬嚭锛屽舰鎴愪氦鍙夎繃娓?*/
+@keyframes title-blur-in {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
 }
 
-.motion-action {
-  /* 保持原顶栏操作组的合成与层叠边界。 */
-  transform: translateX(0);
-  filter: blur(0px);
-  animation: motion-action var(--motion-tab) var(--motion-ease);
+@keyframes title-blur-out {
+  0% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(-6px);
+  }
 }
 
-@keyframes panel-enter {
-  from { opacity: 0.55; transform: translate(var(--panel-x, 0), var(--panel-y, 0)); }
-}
-
-.animate-panel-enter { --panel-x: 0; --panel-y: 6px; }
-.animate-panel-enter-down { --panel-x: 0; --panel-y: -6px; }
-.animate-slide-in-right { --panel-y: 0; --panel-x: 6px; }
-.animate-slide-in-left { --panel-y: 0; --panel-x: -6px; }
-
-:is(.animate-panel-enter, .animate-panel-enter-down, .animate-slide-in-right, .animate-slide-in-left) {
-  animation: panel-enter var(--motion-tab) var(--motion-ease);
-}
-
-@keyframes state-in {
-  from { opacity: 0.45; }
-}
-
-@keyframes digit-in {
-  to { transform: translateY(0); }
-}
-
-@keyframes digit-out {
-  from { transform: translateY(0); }
-}
-
-/* 只过渡实际改变的曲线和采样点，避免轮询重放整条曲线的绘制动画。 */
-.recharts-area-curve,
-.recharts-area-area {
-  transition: d var(--motion-update) var(--motion-ease);
-}
-
-.recharts-area-dots circle {
-  transition: cy var(--motion-update) var(--motion-ease);
-}
-
-.motion-data,
-tbody > tr,
-[role='alert'],
-[role='status']:not(.fixed),
-[data-overlay] li {
-  animation: state-in var(--motion-update) ease-out;
-}
-
-.animate-title-in {
-  animation: state-in var(--motion-tab) ease-out;
-}
-
+/* AI 杈撳叆妗嗗井鍏夛細涓€閬撴煍鍏夊懆鏈熸€т粠宸︽壂鍒板彸 */
 @keyframes input-sheen {
   0%,
   55% {
@@ -531,7 +510,7 @@ tbody > tr,
 @keyframes word-blur-in {
   0% {
     opacity: 0;
-    filter: blur(2px);
+    filter: blur(10px);
     transform: translateY(4px) scale(0.96);
   }
   100% {
@@ -543,13 +522,70 @@ tbody > tr,
 
 .animate-word-in {
   display: inline-block;
-  animation: word-blur-in var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: word-blur-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-title-in {
+  animation: title-blur-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-title-out {
+  animation: title-blur-out 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-panel-enter {
+  animation: panel-enter-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-panel-exit {
+  animation: panel-exit-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-panel-enter-down {
+  animation: panel-enter-down 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-panel-exit-down {
+  animation: panel-exit-down 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 鍒嗘鍒囨崲锛氬唴瀹硅窡闅忚嵂涓告粦鍔ㄦ柟鍚戞按骞冲钩绉昏繘鍦猴紝
+   涓庢粦鍧楃殑骞崇Щ褰㈡垚鍚屽悜鑱斿姩锛屽垏鎹㈡洿椤烘粦銆?*/
+@keyframes panel-slide-in-right {
+  0% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes panel-slide-in-left {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-in-right {
+  animation: panel-slide-in-right 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-in-left {
+  animation: panel-slide-in-left 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 澶村儚閫変腑鏃剁殑寮瑰叆锛氫粠缂╁皬 + 妯＄硦鍒颁綅锛屽甫杞诲井鍥炲脊 */
 @keyframes avatar-pop {
   0% {
     transform: scale(0.6);
-    filter: blur(2px);
+    filter: blur(10px);
     opacity: 0;
   }
   60% {
@@ -642,7 +678,7 @@ tbody > tr,
 .cloud-mode-transition {
   position: relative;
   overflow: hidden;
-  transition: height var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: height 720ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cloud-mode-transition > .cloud-mode-panel {
@@ -654,7 +690,7 @@ tbody > tr,
 .cloud-mode-panel {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: grid-template-rows 720ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cloud-mode-panel[data-active='true'] {
@@ -664,22 +700,22 @@ tbody > tr,
 .cloud-mode-content {
   padding: 0.25rem;
   opacity: 0;
-  filter: blur(2px);
+  filter: blur(14px);
   transform: translateY(8px) scale(0.975);
-  transition: opacity var(--motion-tab) ease, filter var(--motion-tab) ease, transform var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 440ms ease, filter 520ms ease, transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cloud-mode-panel[data-active='true'] .cloud-mode-content {
   opacity: 1;
   filter: blur(0);
   transform: translateY(0) scale(1);
-  transition-delay: 30ms, 30ms, 20ms;
+  transition-delay: 160ms, 160ms, 140ms;
 }
 
 .cloud-deploy-step {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: grid-template-rows 560ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cloud-deploy-step[data-open='true'] {
@@ -688,9 +724,9 @@ tbody > tr,
 
 .cloud-deploy-step > div {
   opacity: 0;
-  filter: blur(2px);
+  filter: blur(8px);
   transform: translateY(-8px);
-  transition: opacity var(--motion-tab) ease, filter var(--motion-tab) ease, transform var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 320ms ease, filter 420ms ease, transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cloud-deploy-step[data-open='true'] > div {
@@ -704,7 +740,7 @@ tbody > tr,
 .auth-choice-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  transition: grid-template-columns var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: grid-template-columns 0.72s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 640px) {
@@ -770,11 +806,11 @@ tbody > tr,
 }
 
 .animate-text-push-up {
-  animation: text-push-up var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: text-push-up 0.66s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-text-push-down {
-  animation: text-push-down var(--motion-tab) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: text-push-down 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 閿佸睆瀵嗛挜/瀵嗙爜杈撳叆閿欒鏃剁殑姘村钩鎶栧姩 */
@@ -825,12 +861,12 @@ tbody > tr,
 }
 
 .animate-dropdown-in {
-  animation: dropdown-in var(--motion-in) var(--motion-ease) both;
+  animation: dropdown-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: bottom center;
 }
 
 .animate-dropdown-out {
-  animation: dropdown-out var(--motion-out) ease-out both;
+  animation: dropdown-out 0.14s cubic-bezier(0.4, 0, 1, 1) both;
   transform-origin: bottom center;
 }
 
@@ -919,7 +955,7 @@ tbody > tr,
   border-radius: inherit;
   background: linear-gradient(90deg, color-mix(in srgb, var(--meter-tone) 30%, transparent), var(--meter-tone));
   box-shadow: 0 0 16px -4px var(--meter-tone);
-  transition: width var(--motion-update) var(--motion-ease);
+  transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .meter-sheen {
@@ -1025,11 +1061,11 @@ tbody > tr,
  */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-reduce-motion='true']) .cloud-mode-panel {
-    transition: grid-template-rows var(--motion-tab) cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: grid-template-rows 720ms cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
   html:not([data-reduce-motion='true']) .cloud-deploy-step {
-    transition: grid-template-rows var(--motion-tab) cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: grid-template-rows 560ms cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
   html:not([data-reduce-motion='true']) .source-choice-grid,
@@ -1042,7 +1078,7 @@ tbody > tr,
   }
 
   html:not([data-reduce-motion='true']) .meter-fill {
-    transition: width var(--motion-update) var(--motion-ease) !important;
+    transition: width 380ms cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
   html:not([data-reduce-motion='true']) .meter-sheen,
@@ -1097,11 +1133,6 @@ html[data-reduce-motion='true'] .auth-choice-grid * {
   transition-delay: 0ms !important;
 }
 
-html[data-reduce-motion='true'] :is(button, a)[class*='hover:scale-']:hover,
-html[data-reduce-motion='true'] :is(button, a)[class*='active:scale-']:active {
-  scale: none;
-}
-
 html[data-reduce-motion='true'] .orb-container {
   display: none !important;
 }
@@ -1137,54 +1168,4 @@ html[data-reduce-motion='true'] .meter-indeterminate {
   opacity: 0.4 !important;
   animation: none !important;
   transform: none !important;
-}
-
-/* 只过渡现有遮罩与内容。关闭即释放指针和键盘；中途重开沿原轨迹反向。 */
-[data-overlay] > .fixed,
-[data-overlay] > [role='dialog'] {
-  transition: opacity var(--motion-in) ease-out, transform var(--motion-in) var(--motion-ease);
-}
-
-[data-overlay] > [role='dialog'] {
-  --overlay-from: translateY(6px) scale(0.975);
-}
-
-[data-overlay] > aside[role='dialog'] {
-  --overlay-from: translateX(18px);
-  transition-timing-function: ease-out, cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-[data-overlay='closed'] {
-  pointer-events: none;
-}
-
-[data-overlay='closed'] > .fixed,
-[data-overlay='closed'] > [role='dialog'] {
-  opacity: 0;
-  transform: var(--overlay-from, none);
-  transition-duration: var(--motion-out);
-}
-
-@starting-style {
-  [data-overlay='open'] > .fixed,
-  [data-overlay='open'] > [role='dialog'] {
-    opacity: 0;
-    transform: var(--overlay-from, none);
-  }
-}
-
-/* 面板偏好独立于系统；只缩短视觉时间，不隐藏加载、成功或失败状态。 */
-html[data-reduce-motion='true'] *,
-html[data-reduce-motion='true'] *::before,
-html[data-reduce-motion='true'] *::after {
-  transition-duration: 0s !important;
-  transition-delay: 0s !important;
-  animation-duration: 1ms !important;
-  animation-delay: 0s !important;
-  animation-iteration-count: 1 !important;
-  scroll-behavior: auto !important;
-}
-
-html[data-reduce-motion='true'] :is(.border-beam-spot, .border-beam-glow-spot, .animate-input-sheen) {
-  animation: none !important;
 }

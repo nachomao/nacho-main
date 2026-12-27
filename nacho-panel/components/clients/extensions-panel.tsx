@@ -186,12 +186,32 @@ type DetailProps = {
 const inputCls =
   "h-11 w-full rounded-xl border border-border bg-surface/60 px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/60 focus:bg-surface"
 
-/** 使用当前标题作为动画键；不在隐藏层保留上一条说明。 */
+/* 标题文字交叉过渡：旧文字模糊渐隐，新文字模糊渐显 */
 function MorphText({ text, className }: { text: string; className?: string }) {
+  const [current, setCurrent] = useState(text)
+  const [previous, setPrevious] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (text === current) return
+    setPrevious(current)
+    setCurrent(text)
+    const timer = setTimeout(() => setPrevious(null), 450)
+    return () => clearTimeout(timer)
+  }, [text, current])
+
   return (
     <span className="relative inline-block align-top">
-      <span key={text} className={cn("inline-block animate-title-in", className)}>
-        {text}
+      {previous !== null && (
+        <span
+          key={`prev-${previous}`}
+          aria-hidden
+          className={cn("absolute left-0 top-0 whitespace-nowrap animate-title-out", className)}
+        >
+          {previous}
+        </span>
+      )}
+      <span key={`cur-${current}`} className={cn("inline-block animate-title-in", className)}>
+        {current}
       </span>
     </span>
   )
@@ -2949,7 +2969,7 @@ function MetricBar({ label, value }: { label: string; value: number }) {
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-background/60">
-        <div className={cn("h-full rounded-full transition-[width] duration-[260ms]", level)} style={{ width: `${Math.min(100, Math.max(2, value))}%` }} />
+        <div className={cn("h-full rounded-full transition-[width] duration-500", level)} style={{ width: `${Math.min(100, Math.max(2, value))}%` }} />
       </div>
     </div>
   )
@@ -3173,7 +3193,7 @@ function ManagementPanel({ client, onExit }: { client?: Client; onExit?: () => v
   const [os, setOS] = useState<OS>(clientOS)
   const [activeId, setActiveId] = useState<string | null>(null)
   // 当前内容区的进场动画：OS 切换时按药丸方向水平平移，钻取工具时竖直进场
-  const [enterAnim, setEnterAnim] = useState("")
+  const [enterAnim, setEnterAnim] = useState("animate-panel-enter")
 
   const tools = os === "windows" ? windowsTools : linuxTools
   const active = tools.find((t) => t.id === activeId) ?? null

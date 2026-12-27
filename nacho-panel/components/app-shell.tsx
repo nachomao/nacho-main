@@ -18,7 +18,6 @@ import { AIConfigSync } from "@/components/settings/ai-config-sync"
 import { StartupSplash } from "@/components/startup-splash"
 import { StartupMotionProvider, useStartupMotion } from "@/components/startup-motion-context"
 import { ConnectionGuard } from "@/components/connection-guard"
-import { useMotionPreference } from "@/lib/motion-preference"
 import { Orb } from "@/components/orb"
 
 /**
@@ -28,7 +27,6 @@ import { Orb } from "@/components/orb"
  */
 function ShellContent({ children }: { children: ReactNode }) {
   const { phase } = useOnboarding()
-  const { reduceMotion } = useMotionPreference()
   const { shellRecessed } = useAIMode()
   const { covered: startupCovered } = useStartupMotion()
   const covered = startupCovered || phase === "intro" || phase === "locked" || phase === "recovery"
@@ -38,16 +36,16 @@ function ShellContent({ children }: { children: ReactNode }) {
       className="electron-drag-region h-full w-full overflow-hidden bg-[oklch(0.14_0.02_150)] p-3 sm:p-5"
       style={{
         // AI Mode 向深景深退场（纯合成器 3D 缩退 + 压暗，避免全屏 DOM 逐帧高斯模糊重栅格化卡顿）
-        transform: reduceMotion ? "none" : covered
+        transform: covered
           ? "scale(1.08)"
           : shellRecessed
-            ? "perspective(1600px) scale(0.975) translateY(5px) rotateX(0.6deg)"
+            ? "perspective(1600px) scale(0.92) translateY(10px) rotateX(1.8deg)"
             : "perspective(1600px) scale(1) translateY(0px) rotateX(0deg)",
-        filter: covered && !reduceMotion ? "blur(3px)" : "blur(0px)",
+        filter: covered ? "blur(18px)" : "blur(0px)",
         opacity: covered ? 0.6 : shellRecessed ? 0.22 : 1,
         // 进入与退出 AI Mode 使用高响应空间阻尼曲线，退场与还原节奏紧致丝滑
         transition:
-          "transform var(--motion-enter) var(--motion-ease), filter var(--motion-tab) ease-out, opacity var(--motion-update) ease-out",
+          "transform 760ms cubic-bezier(0.16, 1, 0.3, 1), filter 760ms cubic-bezier(0.16, 1, 0.3, 1), opacity 540ms ease-out",
       }}
       aria-hidden={covered || shellRecessed}
       inert={covered || shellRecessed}

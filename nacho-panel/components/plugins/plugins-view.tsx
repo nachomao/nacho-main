@@ -1,6 +1,5 @@
 "use client"
 
-import { useOverlayTransition } from "@/components/topbar/overlay"
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -51,23 +50,65 @@ function DialogShell({
   children: React.ReactNode
   footer?: React.ReactNode
 }) {
-  const mounted = useOverlayTransition(open, onClose)
+  // mounted 在退场动画期间保持挂载，shown 驱动渐显 / 渐隐
+  const [mounted, setMounted] = useState(false)
+  const [shown, setShown] = useState(false)
+
+  // 挂载 / 卸载：open 关闭时先播放渐隐，过渡结束后再卸载
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+      window.addEventListener("keydown", onKey)
+      return () => window.removeEventListener("keydown", onKey)
+    }
+    setShown(false)
+    const t = setTimeout(() => setMounted(false), 460)
+    return () => clearTimeout(t)
+  }, [open, onClose])
+
+  // 揭示：挂载后用双重 rAF 确保模糊帧先绘制，再切到清晰态，保证渐显动画
+  useEffect(() => {
+    if (!mounted || !open) return
+    let r2 = 0
+    const r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => setShown(true))
+    })
+    return () => {
+      cancelAnimationFrame(r1)
+      cancelAnimationFrame(r2)
+    }
+  }, [mounted, open])
+
   if (!mounted || typeof document === "undefined") return null
 
   // 通过 Portal 渲染到 body，脱离带 transform 的祖先（页面过渡容器），
   // 否则 fixed 会相对该祖先定位，导致弹窗底部超出视口被裁剪。
   return createPortal(
-    <div data-overlay={open ? "open" : "closed"} inert={!open} className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <button
         aria-label="关闭"
         onClick={onClose}
         className="fixed inset-0 bg-background/70 backdrop-blur-sm"
+        style={{
+          opacity: shown ? 1 : 0,
+          transition: shown ? "opacity 360ms ease-out" : "opacity 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className="card-glow relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl bg-card"
+        style={{
+          transform: shown ? "translateY(0) scale(1)" : "translateY(12px) scale(0.97)",
+          opacity: shown ? 1 : 0,
+          filter: shown ? "blur(0px)" : "blur(8px)",
+          // 入场 ease-out 快速就位，退场 ease-in 缓慢起步，让模糊渐隐全程可见
+          transition: shown
+            ? "transform 460ms cubic-bezier(0.22,1,0.36,1), opacity 460ms ease-out, filter 460ms ease-out"
+            : "transform 420ms cubic-bezier(0.55,0,0.68,0.4), opacity 420ms cubic-bezier(0.55,0,0.68,0.4), filter 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-6">
           <div className="flex items-start gap-3">
@@ -513,7 +554,7 @@ export function PluginsView() {
           maxHeight: ctx.selectMode ? "96px" : "0px",
           opacity: ctx.selectMode ? 1 : 0,
           filter: ctx.selectMode ? "blur(0px)" : "blur(6px)",
-          transition: "max-height var(--motion-tab) var(--motion-ease), opacity var(--motion-tab) ease-out, filter var(--motion-tab) ease-out",
+          transition: "max-height 420ms cubic-bezier(0.22,1,0.36,1), opacity 360ms ease-out, filter 360ms ease-out",
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3">

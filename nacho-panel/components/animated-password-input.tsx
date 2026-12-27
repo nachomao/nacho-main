@@ -2,8 +2,7 @@
 
 import * as React from "react"
 import { LockKeyhole } from "lucide-react"
-import { AnimatePresence, motion } from "motion/react"
-import { useMotionPreference } from "@/lib/motion-preference"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import styles from "./animated-password-input.module.css"
@@ -13,7 +12,7 @@ type AnimatedPasswordInputProps = Omit<React.ComponentProps<typeof Input>, "type
 }
 
 export function AnimatedPasswordInput({ className, value, ...props }: AnimatedPasswordInputProps) {
-  const { reduceMotion: shouldReduceMotion } = useMotionPreference()
+  const shouldReduceMotion = useReducedMotion()
 
   return (
     <span className={styles.root} data-has-value={value.length > 0 ? "true" : "false"}>
@@ -44,7 +43,7 @@ export function AnimatedPasswordInput({ className, value, ...props }: AnimatedPa
               transition={
                 shouldReduceMotion
                   ? { duration: 0 }
-                  : { duration: 0.13, ease: [0.4, 0, 0.2, 1] }
+                  : { duration: 0.28, ease: [0.4, 0, 0.2, 1] }
               }
             >
               <span className={styles.dot} />

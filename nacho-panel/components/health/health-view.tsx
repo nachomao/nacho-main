@@ -1,7 +1,5 @@
 "use client"
 
-import { useMotionFlash } from "@/components/ui/use-motion-flash"
-
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   AlertTriangle,
@@ -303,7 +301,7 @@ export function HealthView() {
 
   /* 展开查看的发现项 */
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [flashId, flash] = useMotionFlash()
+  const [flashId, setFlashId] = useState<string | null>(null)
 
   /* 统计 */
   const stats = useMemo(
@@ -389,7 +387,8 @@ export function HealthView() {
         })
         await load(false)
       }
-      flash(id)
+      setFlashId(id)
+      setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 1200)
     } catch (caught) {
       const fallback = action === "download" ? "下载日志快照失败" : action === "reanalyze" ? "重新分析失败" : "重新采集失败"
       setActionError(caught instanceof Error ? caught.message : fallback)
@@ -538,7 +537,7 @@ export function HealthView() {
                     <div
                       key={f.id}
                       className={cn(
-                        "rounded-2xl border bg-surface/60 transition-all duration-[220ms]",
+                        "rounded-2xl border bg-surface/60 transition-all duration-300",
                         f.read ? "border-border" : meta.border,
                         flashId === f.id && "ring-2 ring-primary/50",
                       )}
@@ -580,12 +579,12 @@ export function HealthView() {
                           {meta.label}
                         </span>
                         <ChevronDown
-                          className={cn("mt-1.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-[220ms]", open && "rotate-180")}
+                          className={cn("mt-1.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300", open && "rotate-180")}
                         />
                       </button>
                       {/* 详情展开 */}
                       <div
-                        className="overflow-hidden transition-all duration-[220ms] ease-out"
+                        className="overflow-hidden transition-all duration-300 ease-out"
                         style={{ maxHeight: open ? "120px" : "0px", opacity: open ? 1 : 0 }}
                       >
                         <p className="border-t border-border px-4 py-3 pl-16 text-xs leading-relaxed text-muted-foreground">
@@ -640,7 +639,7 @@ export function HealthView() {
                     <div
                       key={p.id}
                       className={cn(
-                        "flex flex-col gap-3 rounded-2xl border border-border bg-surface/60 px-4 py-3.5 transition-all duration-[220ms] sm:flex-row sm:items-center",
+                        "flex flex-col gap-3 rounded-2xl border border-border bg-surface/60 px-4 py-3.5 transition-all duration-300 sm:flex-row sm:items-center",
                         flashId === p.id && "ring-2 ring-primary/50",
                       )}
                     >
@@ -757,12 +756,12 @@ export function HealthView() {
               className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               {listOpen ? "收起客户端列表" : "展开客户端列表"}
-              <ChevronDown className={cn("h-4 w-4 transition-transform duration-[220ms]", listOpen && "rotate-180")} />
+              <ChevronDown className={cn("h-4 w-4 transition-transform duration-300", listOpen && "rotate-180")} />
             </button>
           </div>
 
           <div
-            className="overflow-hidden transition-all duration-[220ms] ease-out"
+            className="overflow-hidden transition-all duration-300 ease-out"
             style={{
               maxHeight: listOpen ? `${collectClients.length * 76 + 8}px` : "0px",
               opacity: listOpen ? 1 : 0,

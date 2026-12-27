@@ -1,8 +1,5 @@
 "use client"
 
-import { useMotionPreference } from "@/lib/motion-preference"
-import { useStepExit } from "./use-step-exit"
-
 import { useEffect, useRef, useState } from "react"
 import { ArrowRight, ImagePlus } from "lucide-react"
 import { useOnboarding } from "./onboarding-context"
@@ -69,7 +66,7 @@ function DrawnPillBorder({ draw, faded }: { draw: boolean; faded: boolean }) {
     strokeDasharray: 1,
     strokeDashoffset: draw ? 0 : 1,
     // 前段近匀速、尾段轻收，笔迹全程可见
-    transition: "stroke-dashoffset 300ms cubic-bezier(0.45, 0, 0.25, 1)",
+    transition: "stroke-dashoffset 1350ms cubic-bezier(0.45, 0, 0.25, 1)",
   } as const
 
   return (
@@ -77,7 +74,7 @@ function DrawnPillBorder({ draw, faded }: { draw: boolean; faded: boolean }) {
       ref={hostRef}
       aria-hidden
       className="pointer-events-none absolute inset-0 h-full w-full text-foreground/30"
-      style={{ opacity: faded ? 0 : 1, transition: "opacity var(--motion-tab) ease" }}
+      style={{ opacity: faded ? 0 : 1, transition: "opacity 500ms ease" }}
     >
       {w > 0 && h > 0 && (
         <>
@@ -89,13 +86,13 @@ function DrawnPillBorder({ draw, faded }: { draw: boolean; faded: boolean }) {
   )
 }
 
-/** 单句问候：从下往上平移 + 模糊渐显切入，停留后继续上移 + 模糊渐隐切出，短暂停留 */
+/** 单句问候：从下往上平移 + 模糊渐显切入，停留后继续上移 + 模糊渐隐切出，全程 2.5s */
 function GreetLine({ text }: { text: string }) {
   const [state, setState] = useState<"in" | "hold" | "out">("in")
 
   useEffect(() => {
     const t1 = window.setTimeout(() => setState("hold"), 30)
-    const t2 = window.setTimeout(() => setState("out"), 350)
+    const t2 = window.setTimeout(() => setState("out"), 1800)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
@@ -108,9 +105,9 @@ function GreetLine({ text }: { text: string }) {
       style={{
         opacity: state === "hold" ? 1 : 0,
         transform:
-          state === "in" ? "translateY(8px)" : state === "hold" ? "translateY(0)" : "translateY(-8px)",
-        filter: state === "hold" ? "blur(0px)" : "blur(2px)",
-        transition: `opacity var(--motion-out) ease, transform var(--motion-out) ${EASE}, filter var(--motion-out) ease`,
+          state === "in" ? "translateY(32px)" : state === "hold" ? "translateY(0)" : "translateY(-32px)",
+        filter: state === "hold" ? "blur(0px)" : "blur(12px)",
+        transition: `opacity 700ms ease, transform 700ms ${EASE}, filter 700ms ease`,
       }}
     >
       {text}
@@ -120,7 +117,7 @@ function GreetLine({ text }: { text: string }) {
 
 /**
  * 第二部分：用户名 + 头像注册。
- * 「您好」→「欢迎使用NachoPanel」逐句切入切出，
+ * 「您好」→「欢迎使用NachoPanel」逐句切入切出（各 2.5s），
  * 随后「我该如何称呼您？」上移让位、输入框渐显；确认称呼后，
  * 用户名区块模糊缩放退场，头像选择区块同步模糊渐显切入（原地衔接）；
  * 选定头像确认后整体模糊渐隐离场。
@@ -143,43 +140,27 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
   const [customUrl, setCustomUrl] = useState<string | null>(null) // 本地上传头像预览
   const [popKey, setPopKey] = useState(0) // 每次选择头像重触发弹入动画
   const [leaving, setLeaving] = useState(false) // 整体离场
-  useStepExit(leaving, onDone)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const { reduceMotion } = useMotionPreference()
   useEffect(() => {
-    if (reduceMotion) {
-      setStep(2)
-      setAskIn(true)
-      setInputIn(true)
-      setDrawDone(true)
-      return
-    }
-    const timers = [
-      window.setTimeout(() => setStep(1), 550),
-      window.setTimeout(() => setStep(2), 1100),
-      window.setTimeout(() => {
-        setAskIn(true)
-        setInputIn(true)
-        setDrawStart(true)
-      }, 1120),
-      window.setTimeout(() => setDrawDone(true), 1450),
-    ]
+    const timers: number[] = []
+    timers.push(window.setTimeout(() => setStep(1), 2500))
+    timers.push(window.setTimeout(() => setStep(2), 5000))
+    timers.push(window.setTimeout(() => setAskIn(true), 5050))
+    timers.push(window.setTimeout(() => setInputIn(true), 5900))
+    // 等入场的位移/模糊基本稳定后再动笔（+450ms），描绘 1350ms 全程可见
+    timers.push(window.setTimeout(() => setDrawStart(true), 5900 + 450))
+    timers.push(window.setTimeout(() => setDrawDone(true), 5900 + 450 + 1400))
+    timers.push(window.setTimeout(() => inputRef.current?.focus(), 5900 + 450 + 1500))
     return () => timers.forEach(clearTimeout)
-  }, [reduceMotion])
-
-  useEffect(() => {
-    if (inputIn && screen === "name") inputRef.current?.focus({ preventScroll: true })
-    if (screen !== "avatar") return
-    const frame = requestAnimationFrame(() => setAvatarIn(true))
-    return () => cancelAnimationFrame(frame)
-  }, [inputIn, screen])
+  }, [])
 
   const confirmName = () => {
     if (screen !== "name") return
     setUserName(value.trim() || "NachoNeko")
     // 用户名区块退场 → 头像区块登场
     setScreen("avatar")
+    window.setTimeout(() => setAvatarIn(true), 80)
   }
 
   const chooseAvatar = (id: string) => {
@@ -209,6 +190,7 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
       setAvatar(avatarId)
     }
     setLeaving(true)
+    window.setTimeout(onDone, 750)
   }
 
   const isCustom = avatarId === "custom" && !!customUrl
@@ -219,9 +201,9 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
       className="flex h-full w-full items-center justify-center px-6"
       style={{
         opacity: leaving ? 0 : 1,
-        filter: leaving ? "blur(2px)" : "blur(0px)",
+        filter: leaving ? "blur(14px)" : "blur(0px)",
         transform: leaving ? "scale(0.97)" : "scale(1)",
-        transition: `opacity var(--motion-out) ease, filter var(--motion-out) ease, transform var(--motion-out) ${EASE}`,
+        transition: `opacity 700ms ease, filter 700ms ease, transform 700ms ${EASE}`,
       }}
     >
       {step === 0 && <GreetLine text="您好" />}
@@ -235,8 +217,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
             style={{
               opacity: screen === "name" ? 1 : 0,
               transform: screen === "name" ? "scale(1)" : "scale(0.94)",
-              filter: screen === "name" ? "blur(0px)" : "blur(2px)",
-              transition: `opacity var(--motion-tab) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-tab) ease`,
+              filter: screen === "name" ? "blur(0px)" : "blur(12px)",
+              transition: `opacity 500ms ease, transform 550ms ${EASE}, filter 500ms ease`,
               pointerEvents: screen === "name" ? "auto" : "none",
             }}
             aria-hidden={screen !== "name"}
@@ -249,10 +231,10 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
                 transform: askIn
                   ? inputIn
                     ? "translateY(0)"
-                    : "translateY(8px)"
-                  : "translateY(12px)",
-                filter: askIn ? "blur(0px)" : "blur(2px)",
-                transition: `opacity var(--motion-tab) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-tab) ease`,
+                    : "translateY(68px)"
+                  : "translateY(100px)",
+                filter: askIn ? "blur(0px)" : "blur(12px)",
+                transition: `opacity 800ms ease, transform 850ms ${EASE}, filter 800ms ease`,
               }}
             >
               我该如何称呼您？
@@ -263,9 +245,9 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
                 className="relative pt-10 will-change-transform"
                 style={{
                   opacity: inputIn ? 1 : 0,
-                  transform: inputIn ? "translateY(0)" : "translateY(8px)",
-                  filter: inputIn ? "blur(0px)" : "blur(2px)",
-                  transition: `opacity var(--motion-out) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-out) ease`,
+                  transform: inputIn ? "translateY(0)" : "translateY(68px)",
+                  filter: inputIn ? "blur(0px)" : "blur(10px)",
+                  transition: `opacity 700ms ease 120ms, transform 850ms ${EASE}, filter 700ms ease 120ms`,
                   pointerEvents: inputIn && screen === "name" ? "auto" : "none",
                 }}
               >
@@ -282,26 +264,26 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
                     placeholder="NachoNeko"
                     aria-label="您的称呼"
                     className={cn(
-                      "h-14 w-full rounded-full border bg-surface/70 pl-6 pr-16 text-base text-foreground outline-none transition-colors duration-(--motion-press) placeholder:text-muted-foreground/40",
+                      "h-14 w-full rounded-full border bg-surface/70 pl-6 pr-16 text-base text-foreground outline-none transition-colors duration-500 placeholder:text-muted-foreground/40",
                       drawDone
                         ? "border-border/70 hover:border-border focus:border-foreground/25 focus:bg-surface"
                         : "border-transparent",
                     )}
                   />
                   <DrawnPillBorder draw={drawStart} faded={drawDone} />
-                  {/* 箭头钮：与输入框同步渐显；默认低调灰，输入内容后显现中性描边 */}
+                  {/* 箭头钮：边框画完后模糊渐显；默认低调灰，输入内容后显现中性描边 */}
                   <Button
                     type="button"
                     variant={value.trim() ? "outline" : "ghost"}
                     size="icon"
                     onClick={confirmName}
                     aria-label="确认称呼"
-                    className="absolute right-2 top-1/2 size-10 rounded-full duration-(--motion-press) ease-out active:scale-90"
+                    className="absolute right-2 top-1/2 size-10 rounded-full duration-500 ease-out active:scale-90"
                     style={{
-                      opacity: inputIn ? 1 : 0,
-                      filter: inputIn ? "blur(0px)" : "blur(2px)",
-                      transform: `translateY(-50%) scale(${inputIn ? 1 : 0.85})`,
-                      pointerEvents: inputIn ? "auto" : "none",
+                      opacity: drawDone ? 1 : 0,
+                      filter: drawDone ? "blur(0px)" : "blur(8px)",
+                      transform: `translateY(-50%) scale(${drawDone ? 1 : 0.85})`,
+                      pointerEvents: drawDone ? "auto" : "none",
                     }}
                   >
                     <ArrowRight strokeWidth={2} aria-hidden="true" />
@@ -317,8 +299,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
             style={{
               opacity: screen === "avatar" ? 1 : 0,
               transform: screen === "avatar" ? "scale(1)" : "scale(1.06)",
-              filter: screen === "avatar" ? "blur(0px)" : "blur(2px)",
-              transition: `opacity var(--motion-tab) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-tab) ease 120ms`,
+              filter: screen === "avatar" ? "blur(0px)" : "blur(12px)",
+              transition: `opacity 500ms ease 120ms, transform 550ms ${EASE} 120ms, filter 500ms ease 120ms`,
               pointerEvents: screen === "avatar" ? "auto" : "none",
             }}
             aria-hidden={screen !== "avatar"}
@@ -330,8 +312,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
               style={{
                 opacity: avatarIn ? 1 : 0,
                 transform: avatarIn ? "translateY(0)" : "translateY(40px)",
-                filter: avatarIn ? "blur(0px)" : "blur(2px)",
-                transition: `opacity var(--motion-out) ease, transform var(--motion-tab) ${EASE}, filter var(--motion-out) ease`,
+                filter: avatarIn ? "blur(0px)" : "blur(12px)",
+                transition: `opacity 700ms ease, transform 800ms ${EASE}, filter 700ms ease`,
               }}
             >
               <div
@@ -353,8 +335,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
               style={{
                 opacity: avatarIn ? 1 : 0,
                 transform: avatarIn ? "translateY(0)" : "translateY(28px)",
-                filter: avatarIn ? "blur(0px)" : "blur(2px)",
-                transition: `opacity var(--motion-out) ease 100ms, transform var(--motion-tab) ${EASE} 100ms, filter var(--motion-out) ease 100ms`,
+                filter: avatarIn ? "blur(0px)" : "blur(12px)",
+                transition: `opacity 700ms ease 100ms, transform 800ms ${EASE} 100ms, filter 700ms ease 100ms`,
               }}
             >
               选择一个头像
@@ -366,8 +348,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
               style={{
                 opacity: avatarIn ? 1 : 0,
                 transform: avatarIn ? "translateY(0)" : "translateY(28px)",
-                filter: avatarIn ? "blur(0px)" : "blur(2px)",
-                transition: `opacity var(--motion-out) ease 200ms, transform var(--motion-tab) ${EASE} 200ms, filter var(--motion-out) ease 200ms`,
+                filter: avatarIn ? "blur(0px)" : "blur(10px)",
+                transition: `opacity 700ms ease 200ms, transform 800ms ${EASE} 200ms, filter 700ms ease 200ms`,
               }}
             >
               {avatars.map((a) => {
@@ -436,8 +418,8 @@ export function NameRegister({ onDone }: { onDone: () => void }) {
               style={{
                 opacity: avatarIn ? 1 : 0,
                 transform: avatarIn ? "translateY(0)" : "translateY(28px)",
-                filter: avatarIn ? "blur(0px)" : "blur(2px)",
-                transition: `opacity var(--motion-out) ease 280ms, transform var(--motion-tab) ${EASE} 280ms, filter var(--motion-out) ease 280ms`,
+                filter: avatarIn ? "blur(0px)" : "blur(10px)",
+                transition: `opacity 700ms ease 280ms, transform 800ms ${EASE} 280ms, filter 700ms ease 280ms`,
               }}
             >
               就用它

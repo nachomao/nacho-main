@@ -29,8 +29,9 @@ function createUpdater(app, {
   tufClientFactory = null,
   settings = createUpdateSettings({ directory: dataDirectory, safeStorage }),
   checker = createReleaseChecker({
+    directory: path.join(dataDirectory, "updates-v5"),
+    http,
     getDeviceIdentity: () => settings.getOrCreateDeviceIdentity?.(),
-    getAppVersion: () => app.getVersion(),
     tufClientFactory,
   }),
 } = {}) {
@@ -67,8 +68,7 @@ function createUpdater(app, {
   async function check(force = false) {
     const generation = revision
     if (checking?.generation === generation) return checking.promise
-    if (!force && lastCheck && Date.now() - lastCheck.at < CHECK_INTERVAL_MS &&
-        (!lastCheck.result.validUntil || Date.parse(lastCheck.result.validUntil) > Date.now())) return lastCheck.result
+    if (!force && lastCheck && Date.now() - lastCheck.at < CHECK_INTERVAL_MS) return lastCheck.result
     const { profile, channel } = settings.selection()
     const promise = checker.check(profile, channel).then((checked) => {
       if (revision !== generation) throw new Error("已切换更新来源或频道")
@@ -139,9 +139,9 @@ function createUpdater(app, {
     if (compareVersions(target.version, app.getVersion()) <= 0) throw new Error("目标版本必须高于已安装面板")
     installing = true
     report({ phase: "preparing", version: target.version, downloadedBytes: 0, totalBytes: null, error: null })
-    let folder, asset, pinned
+    let folder, asset
     try {
-      pinned = await confirm(target, "panel")
+      const pinned = await confirm(target, "panel")
       asset = pinned.manifest.assets.installer
       ;({ folder } = await workspace("panel"))
       const downloadSize = (asset.encrypted ?? asset).sizeBytes
@@ -189,8 +189,6 @@ function createUpdater(app, {
       report({ phase: "failed", error: error instanceof Error ? error.message : "面板安装失败" })
       installing = false
       throw error
-    } finally {
-      pinned?.dek?.fill(0)
     }
   }
 
@@ -199,9 +197,9 @@ function createUpdater(app, {
     selected(target, "server")
     if (platform !== "win32" || !applyLocal) throw new Error("本机升级需要 Windows 桌面面板")
     installing = true
-    let folder, asset, pinned
+    let folder, asset
     try {
-      pinned = await confirm(target, "server")
+      const pinned = await confirm(target, "server")
       if (compareVersions(app.getVersion(), pinned.manifest.compatibility.minPanelVersion) < 0) throw new Error("请先升级面板")
       asset = pinned.manifest.assets.source
       const local = await workspace("local-server")
@@ -210,7 +208,6 @@ function createUpdater(app, {
       await fs.writeFile(path.join(folder, "receipt.json"), JSON.stringify({ target, proof: pinned.proof }), { flag: "wx", mode: 0o600 })
       return await applyLocal(local.id)
     } finally {
-      pinned?.dek?.fill(0)
       if (folder) await cleanup(folder, [asset.fileName, "receipt.json"])
       installing = false
     }
@@ -221,9 +218,9 @@ function createUpdater(app, {
     if (!["server", "agent"].includes(kind)) throw new Error("更新传输组件无效")
     selected(target, "server")
     installing = true
-    let folder, asset, pinned
+    let folder, asset
     try {
-      pinned = await confirm(target, "server", kind)
+      const pinned = await confirm(target, "server", kind)
       asset = pinned.manifest.assets[kind === "server" ? "source" : "agent"]
       const client = makeStageClient({ serverUrl, apiKey, panelVersion: app.getVersion(), directory })
       const data = { kind, ...pinned, asset, onProgress }
@@ -232,7 +229,6 @@ function createUpdater(app, {
       const file = await materialize(pinned, asset, folder)
       return await client.upload({ ...data, file })
     } finally {
-      pinned?.dek?.fill(0)
       if (folder) await cleanup(folder, [asset.fileName])
       installing = false
     }

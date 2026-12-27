@@ -1,8 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useMotionPreference } from "@/lib/motion-preference"
-import { motionMs } from "@/lib/motion-timing"
+import { useEffect, useRef, useState } from "react"
 import { RollingNumber } from "@/components/rolling-number"
 
 interface AnimatedNumberProps {
@@ -26,28 +24,36 @@ interface AnimatedNumberProps {
 export function AnimatedNumber({
   value,
   from = 0,
-  duration = motionMs.entrance,
+  duration = 650,
   decimals = 0,
   delay = 0,
   prefix = "",
   suffix = "",
   className,
 }: AnimatedNumberProps) {
-  const { reduceMotion } = useMotionPreference()
-  const [entered, setEntered] = useState(reduceMotion)
-  const shown = entered || reduceMotion
-  const enterDuration = Math.min(500, Math.max(400, duration))
-  const stagger = Math.min(delay, 600 - enterDuration)
+  const [entered, setEntered] = useState(false)
+  const [rollingValue, setRollingValue] = useState(from)
+  const initializedRef = useRef(false)
 
+  // 整块数值的上移、渐显和去模糊只在组件首次挂载时执行一次。
+  // 后续服务端轮询只会更新 RollingNumber，不会重新触发进场效果。
   useEffect(() => {
-    if (entered) return
-    if (reduceMotion) {
-      setEntered(true)
-      return
+    const timer = window.setTimeout(() => setEntered(true), delay)
+    return () => {
+      window.clearTimeout(timer)
     }
-    const timer = window.setTimeout(() => setEntered(true), stagger)
-    return () => window.clearTimeout(timer)
-  }, [entered, reduceMotion, stagger])
+  }, [delay])
+
+  // 首帧保留 from，挂载后再交给逐位滚动组件前往真实值。
+  // value 此后发生任何增减，都只更新目标值而不重置外层进场状态。
+  useEffect(() => {
+    if (!initializedRef.current) {
+      initializedRef.current = true
+      const timer = window.setTimeout(() => setRollingValue(value), delay)
+      return () => window.clearTimeout(timer)
+    }
+    setRollingValue(value)
+  }, [delay, value])
 
   return (
     <span
@@ -60,16 +66,18 @@ export function AnimatedNumber({
           display: "inline-flex",
           alignItems: "center",
           lineHeight: "inherit",
-          filter: shown ? "blur(0)" : "blur(1px)",
-          transform: shown ? "translateY(0)" : "translateY(4px)",
-          opacity: shown ? 1 : 0.5,
+          filter: entered ? "blur(0)" : "blur(6px)",
+          transform: entered ? "translateY(0)" : "translateY(16px)",
+          opacity: entered ? 1 : 0.35,
           fontVariantNumeric: "tabular-nums",
-          transition: `transform ${enterDuration}ms var(--motion-ease), filter var(--motion-tab) ease-out, opacity ${enterDuration}ms ease-out`,
+          transition: `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1), filter ${duration}ms ease-out, opacity ${Math.min(duration, 450)}ms ease-out`,
+          willChange: "transform, filter, opacity",
         }}
       >
         <RollingNumber
-          value={shown ? value : from}
+          value={rollingValue}
           decimals={decimals}
+          duration={duration}
           prefix={prefix}
           suffix={suffix}
         />

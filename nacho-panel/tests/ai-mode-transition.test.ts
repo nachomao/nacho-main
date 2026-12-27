@@ -61,13 +61,13 @@ test("原内容模糊渐隐与新内容（含顶栏/主体/底栏）模糊渐显
   assert.equal(introIdle.opacity, 1)
   assert.equal(introIdle.filter, "none")
   assert.equal(introExpanding.opacity, 0)
-  assert.equal(introExpanding.filter, "blur(3px)")
+  assert.equal(introExpanding.filter, "blur(20px)")
 
   const centerHidden = computeCenterContentBlurMotion(false, false)
   const centerShown = computeCenterContentBlurMotion(true, false)
   const centerSettled = computeCenterContentBlurMotion(true, false, true)
   assert.equal(centerHidden.opacity, 0)
-  assert.equal(centerHidden.filter, "blur(3px)")
+  assert.equal(centerHidden.filter, "blur(24px)")
   assert.equal(centerShown.opacity, 1)
   assert.equal(centerShown.filter, "blur(0px)")
   assert.equal(centerSettled.filter, "none")
@@ -76,9 +76,9 @@ test("原内容模糊渐隐与新内容（含顶栏/主体/底栏）模糊渐显
   const bodyHidden = computeCenterZoneBlurMotion("body", false, false)
   const footerHidden = computeCenterZoneBlurMotion("footer", false, false)
   assert.equal(headerHidden.opacity, 0)
-  assert.match(headerHidden.transform, /translate3d\(0, 10px, 0\)/)
-  assert.equal(bodyHidden.filter, "blur(2px)")
-  assert.match(footerHidden.transform, /translate3d\(0, -10px, 0\)/)
+  assert.match(headerHidden.transform, /translate3d\(0, 56px, 0\)/)
+  assert.equal(bodyHidden.filter, "blur(18px)")
+  assert.match(footerHidden.transform, /translate3d\(0, -56px, 0\)/)
 
   const bodyShown = computeCenterZoneBlurMotion("body", true, false)
   const bodySettled = computeCenterZoneBlurMotion("body", true, false, true)
@@ -93,10 +93,10 @@ test("computeWorkspaceColumnMotion 编排中间卡片四向扩展与左右两张
   const hiddenCenter = computeWorkspaceColumnMotion("center", false, false, morph)
   const hiddenRight = computeWorkspaceColumnMotion("right", false, false, morph)
 
-  // 未展开时：中栏裁剪为中央加载卡片大小，左卡位于左侧外部 (-18px)，右卡位于右侧外部 (+18px)
+  // 未展开时：中栏裁剪为中央加载卡片大小，左卡位于左侧外部 (-88px)，右卡位于右侧外部 (+88px)
   assert.equal(hiddenCenter.clipPath, `inset(${morph.insetY}px ${morph.insetX}px round 16px)`)
-  assert.match(hiddenLeft.transform, /translate3d\(-18px/)
-  assert.match(hiddenRight.transform, /translate3d\(18px/)
+  assert.match(hiddenLeft.transform, /translate3d\(-88px/)
+  assert.match(hiddenRight.transform, /translate3d\(88px/)
 
   const shownCenter = computeWorkspaceColumnMotion("center", true, false, morph)
   const shownLeft = computeWorkspaceColumnMotion("left", true, false, morph)
@@ -105,7 +105,7 @@ test("computeWorkspaceColumnMotion 编排中间卡片四向扩展与左右两张
   assert.equal(shownCenter.clipPath, "inset(0px 0px round 16px)")
   assert.equal(shownLeft.opacity, 1)
   assert.equal(shownRight.opacity, 1)
-  // 左卡先切入，右卡后切入
+  // 左卡先切入（340ms），右卡后切入（520ms）
   assert.match(shownLeft.transition, new RegExp(`${AI_MODE_TIMING.LEFT_CARD_DELAY_MS}ms`))
   assert.match(shownRight.transition, new RegExp(`${AI_MODE_TIMING.RIGHT_CARD_DELAY_MS}ms`))
   assert.ok(AI_MODE_TIMING.LEFT_CARD_DELAY_MS < AI_MODE_TIMING.RIGHT_CARD_DELAY_MS)
@@ -113,18 +113,9 @@ test("computeWorkspaceColumnMotion 编排中间卡片四向扩展与左右两张
   const exitLeft = computeWorkspaceColumnMotion("left", true, true, morph)
   const exitRight = computeWorkspaceColumnMotion("right", true, true, morph)
   assert.equal(exitLeft.opacity, 0)
-  assert.match(exitLeft.transform, /translate3d\(-12px/)
-  assert.match(exitRight.transform, /translate3d\(12px/)
+  assert.match(exitLeft.transform, /translate3d\(-56px/)
+  assert.match(exitRight.transform, /translate3d\(56px/)
   assert.ok(AI_MODE_TIMING.HELIX_START_MS < AI_MODE_TIMING.LOCK_START_MS)
   assert.ok(AI_MODE_TIMING.LOCK_START_MS < AI_MODE_TIMING.PORTAL_HANDOFF_MS)
 })
 
-
-test("AI 卡片交接与三栏错峰在一次入场窗口内完成", () => {
-  const t = AI_MODE_TIMING
-  assert.ok(t.CARD_EXPAND_MS <= t.PORTAL_OVERLAP_MS)
-  assert.ok(t.PORTAL_OVERLAP_MS <= t.WORKSPACE_ENTER_MS)
-  assert.ok(t.RIGHT_CARD_DELAY_MS + 280 <= t.WORKSPACE_ENTER_MS)
-  assert.ok(t.PORTAL_HANDOFF_MS + t.WORKSPACE_ENTER_MS <= 600)
-  assert.ok(t.WORKSPACE_EXIT_MS >= 200 && t.WORKSPACE_EXIT_MS <= 300)
-})

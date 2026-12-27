@@ -15,9 +15,9 @@ test("云端部署与对接切换时卡片平滑变高，并保留未选表单�
     assert.match(source, /className="cloud-mode-panel" data-active=\{cloudChoice === "connect"\} aria-hidden=\{cloudChoice !== "connect"\} inert=\{cloudChoice !== "connect"\}/)
     assert.doesNotMatch(source, /cloudChoice === "(?:deploy|connect)" \? "(?:block|hidden)/)
   }
-  assert.match(styles, /\.cloud-mode-panel \{[\s\S]*?grid-template-rows: 0fr;[\s\S]*?transition: grid-template-rows var\(--motion-tab\)/)
+  assert.match(styles, /\.cloud-mode-panel \{[\s\S]*?grid-template-rows: 0fr;[\s\S]*?transition: grid-template-rows 720ms/)
   assert.match(styles, /\.cloud-mode-panel\[data-active='true'\] \{\s*grid-template-rows: 1fr;/)
-  assert.match(styles, /\.cloud-mode-content \{\s*padding: 0\.25rem;[\s\S]*?filter: blur\(2px\);[\s\S]*?transform: translateY\(8px\) scale\(0\.975\);/)
+  assert.match(styles, /\.cloud-mode-content \{\s*padding: 0\.25rem;[\s\S]*?filter: blur\(14px\);[\s\S]*?transform: translateY\(8px\) scale\(0\.975\);/)
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{\s*\.cloud-mode-panel,\s*\.cloud-mode-content,\s*\.cloud-mode-transition,\s*\.cloud-deploy-step,\s*\.cloud-deploy-step > div \{\s*transition: none !important;/)
 })
 
@@ -26,7 +26,7 @@ test("SSH 指纹确认区出现与重置时平滑收展卡片高度", () => {
   const source = readFileSync(new URL("../components/onboarding/cloud-deploy-form.tsx", import.meta.url), "utf8")
   assert.match(source, /className="cloud-deploy-step" data-open=\{!fingerprint\} aria-hidden=\{!!fingerprint\} inert=\{!!fingerprint\}/)
   assert.match(source, /className="cloud-deploy-step" data-open=\{!!fingerprint\} aria-hidden=\{!fingerprint\} inert=\{!fingerprint\}/)
-  assert.match(styles, /\.cloud-deploy-step \{[\s\S]*?grid-template-rows: 0fr;[\s\S]*?transition: grid-template-rows var\(--motion-tab\)/)
+  assert.match(styles, /\.cloud-deploy-step \{[\s\S]*?grid-template-rows: 0fr;[\s\S]*?transition: grid-template-rows 560ms/)
   assert.match(styles, /\.cloud-deploy-step\[data-open='true'\] \{\s*grid-template-rows: 1fr;/)
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.cloud-deploy-step,\s*\.cloud-deploy-step > div \{\s*transition: none !important;/)
 })
@@ -54,21 +54,13 @@ for (const { file, label, detailId, collapseAttribute } of menus) {
   })
 
   test(`${label}保留卡片扩张、模糊缩放渐显与标题错峰动画`, () => {
-    assert.equal(source.match(/grid-template-rows var\(--motion-tab\) \$\{EASE\}/g)?.length, 2)
-    assert.match(source, /opacity var\(--motion-tab\) ease/)
-    assert.match(source, /filter var\(--motion-tab\) ease/)
-    assert.match(source, /transform var\(--motion-tab\) \$\{EASE\}/)
+    assert.match(source, /grid-template-rows 560ms \$\{EASE\}/)
+    assert.match(source, /grid-template-rows 720ms \$\{EASE\}/)
+    assert.match(source, /opacity 440ms ease/)
+    assert.match(source, /filter 520ms ease/)
+    assert.match(source, /transform 620ms \$\{EASE\}/)
     assert.match(source, /translateY\(8px\) scale\(0\.975\)/)
     assert.match(source, /animate-text-push-up/)
     assert.match(source, /animate-text-push-down/)
   })
 }
-
-test("登录确认立即开始保存，完成后只由引导外层离场", () => {
-  const auth = readFileSync(new URL("../components/onboarding/auth-register.tsx", import.meta.url), "utf8")
-  const confirm = auth.slice(auth.indexOf("const confirm ="), auth.indexOf("\n  }", auth.indexOf("const confirm =")))
-  assert.match(confirm, /setAuth\([\s\S]+onDone\(\)/)
-  assert.doesNotMatch(confirm, /setTimeout|requestAnimationFrame/)
-  const context = readFileSync(new URL("../components/onboarding/onboarding-context.tsx", import.meta.url), "utf8")
-  assert.match(context, /if \(!await persistSnapshot\([\s\S]*?await update\(\{ onboardingCompleted: true \}\)\s*setPhase\("unlocking"\)/)
-})

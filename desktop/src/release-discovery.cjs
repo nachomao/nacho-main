@@ -1,130 +1,203 @@
 "use strict"
 
-const { CHANNELS, COMPONENTS, validateProfile } = require("./release-manifest.cjs")
+const { randomUUID } = require("node:crypto")
+const fs = require("node:fs")
+const path = require("node:path")
+const {
+  CHANNELS, COMPONENTS, PRODUCT_FILES, MAX_MANIFEST_BYTES,
+  validateProfile, compareVersions, verifyManifest, decodeProof,
+  downloadUrl, sha256,
+} = require("./release-manifest.cjs")
+const { createReleaseHttp, ReleaseNetworkError, ReleaseMissingError } = require("./release-http.cjs")
 const { KeyClaimError } = require("./tuf-client.cjs")
 
-const DEVICE_DENIALS = new Set(["NO_DEVICE_IDENTITY", "DEVICE_UNAUTHORIZED", "CHANNEL_UNAUTHORIZED", "DEVICE_REVOKED"])
-const parseDate = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null
+const MAX_LIST_PAGES = 3
+const PER_PAGE = 100
+const MAX_LIST_BYTES = 8 * 1024 * 1024
 
-function publisherMatches(profile, root) {
-  const { id, publicKey, sourceRepositories, repositories } = profile
-  const saved = { id, publicKey, sourceRepositories, repositories }
-  try {
-    const { label: _label, ...authorized } = validateProfile(root.signed.publishers?.[id])
-    if (JSON.stringify(saved) === JSON.stringify(authorized)) return
-  } catch { /* 没有根授权，或根授权与本机配置不匹配。 */ }
-  throw new Error("更新服务器未授权当前来源，或其发布者配置已变化")
+class LockedReleaseError extends Error {}
+
+function listedAsset(release, name, { exact, maximum = exact } = {}) {
+  const items = Array.isArray(release.assets) ? release.assets.filter((item) => item?.name === name) : []
+  if (items.length !== 1 || items[0].state !== "uploaded") throw new Error(`GitHub 发布缺少制品：${name}`)
+  const { size } = items[0]
+  if (!Number.isSafeInteger(size) || size < 1 || size > maximum || (exact !== undefined && size !== exact)) {
+    throw new Error(`GitHub 发布制品大小不符：${name}`)
+  }
+  return size
 }
 
-function plainDetails(asset) {
-  return { fileName: asset.fileName, sizeBytes: asset.sizeBytes, sha256: asset.sha256 }
+function selectProduct(releases, profile, channel, component) {
+  const prefix = channel === "stable" && profile.id === "official" ? "v" : `${channel}-${component}-v`
+  const valid = new RegExp(`^${prefix}((?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*))$`)
+  let latest = null
+  for (const release of releases) {
+    if (!release || release.draft !== false || (channel === "stable" && release.prerelease !== false)) continue
+    const version = typeof release.tag_name === "string" && valid.exec(release.tag_name)?.[1]
+    if (!version) continue
+    compareVersions(version, version)
+    if (!latest || compareVersions(version, latest.version) > 0) latest = { release, version }
+  }
+  return latest
 }
 
-function publicRelease(verified, target, profile) {
+function proofOf(bytes, signature) {
+  return { manifest: bytes.toString("base64"), signature: signature.toString("base64") }
+}
+
+function publicRelease(verified, profile, publishedAt) {
   const { manifest, digest, signerFingerprint, official } = verified
   return {
     target: { profileId: profile.id, channel: manifest.channel, component: manifest.component, version: manifest.version, digest },
     repository: manifest.release.repository, sourceRepository: manifest.source.repository,
     tag: manifest.release.tag, title: manifest.title, notes: manifest.notes,
     compatibility: manifest.compatibility, access: manifest.access, signerFingerprint,
-    official, publishedAt: parseDate(target.publishedAt),
+    official, publishedAt: typeof publishedAt === "string" && Number.isFinite(Date.parse(publishedAt)) ? publishedAt : null,
     sizeBytesByAsset: Object.fromEntries(Object.entries(manifest.assets).map(([key, asset]) => [key, asset.sizeBytes])),
-    assets: Object.fromEntries(Object.entries(manifest.assets).map(([key, asset]) => [key, {
-      ...plainDetails(asset),
-      ...(asset.encrypted ? { encrypted: plainDetails(asset.encrypted) } : {}),
-    }])),
   }
 }
 
-function createReleaseChecker({ tufClientFactory, getDeviceIdentity = () => null, getAppVersion = () => "0.0.0" } = {}) {
-  let registering
-  function clientFor(options) {
-    if (!tufClientFactory) throw new Error("桌面运行时未配置更新服务器的 TUF 信任根")
-    return tufClientFactory(options)
+function createReleaseChecker({
+  directory, http = createReleaseHttp(), fetcher, sleep,
+  getDeviceIdentity = () => null, tufClientFactory = null,
+} = {}) {
+  if (fetcher) http = createReleaseHttp({ fetcher, sleep })
+  function cachePath(profile, channel, component) {
+    const profileDigest = sha256(JSON.stringify(profile))
+    return path.join(directory, `github-v5-${profileDigest}-${channel}-${component}.json`)
+  }
+  function readCache(profile, channel, component) {
+    try {
+      const file = cachePath(profile, channel, component)
+      if (fs.statSync(file).size > 64 * 1024) return null
+      const { proof, publishedAt } = JSON.parse(fs.readFileSync(file, "utf8"))
+      const { bytes, signature } = decodeProof(proof)
+      return { verified: verifyManifest(bytes, signature, profile, { channel, component }), publishedAt }
+    } catch { return null }
+  }
+  function pin(profile, channel, component, previous, verified, proof, publishedAt) {
+    if (previous) {
+      const order = compareVersions(verified.manifest.version, previous.verified.manifest.version)
+      if (order < 0) throw new Error("GitHub 发布版本倒退")
+      if (order === 0 && previous.verified.digest !== verified.digest) throw new Error("GitHub 同版本发布清单发生变化")
+      if (order === 0) return
+    }
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const file = cachePath(profile, channel, component)
+    const temporary = `${file}.${randomUUID()}.tmp`
+    try {
+      fs.writeFileSync(temporary, JSON.stringify({ proof, publishedAt }), { flag: "wx", mode: 0o600 })
+      fs.renameSync(temporary, file)
+    } finally { fs.rmSync(temporary, { force: true }) }
+  }
+  async function list(repository, signal) {
+    const releases = []
+    for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+      const url = `https://api.github.com/repos/${repository}/releases?per_page=${PER_PAGE}&page=${page}`
+      let bytes
+      try { bytes = await http.read(url, { type: "api", maximum: MAX_LIST_BYTES, signal }) } catch (error) {
+        if (error instanceof ReleaseMissingError && page === 1) return []
+        throw error
+      }
+      const batch = JSON.parse(bytes.toString("utf8"))
+      if (!Array.isArray(batch) || batch.length > PER_PAGE) throw new Error("GitHub 发布列表响应无效")
+      releases.push(...batch)
+      if (batch.length < PER_PAGE) break
+    }
+    return releases
+  }
+  function readAsset(release, repository, name, maximum, signal, exact) {
+    const listedSize = listedAsset(release, name, { maximum, exact })
+    return http.read(downloadUrl(repository, release.tag_name, name), { maximum, exact: listedSize, signal })
+  }
+
+  async function resolveAutomaticDek(verified, profile, channel) {
+    const { manifest, digest } = verified
+    if (!Object.values(manifest.assets).some((asset) => asset.encrypted)) return null
+    if (manifest.access === "public") return null
+    if (!tufClientFactory) {
+      throw new LockedReleaseError("受控版本需要设备自动向更新服务器领取内容密钥，当前设备尚未授权")
+    }
+    const deviceIdentity = await getDeviceIdentity()
+    const client = tufClientFactory({ profile, channel, deviceIdentity })
+    try {
+      const synced = await client.syncMetadata()
+      const targetEntry = {
+        releaseId: digest,
+        channel: manifest.channel,
+        component: manifest.component,
+        version: manifest.version,
+        keyGrantEndpoint: "/v1/keys/claim",
+      }
+      const { dek } = await client.claimDek(targetEntry, synced)
+      return dek
+    } catch (error) {
+      if (error instanceof KeyClaimError) {
+        throw new LockedReleaseError(error.message)
+      }
+      throw error
+    }
+  }
+
+  async function candidate(profile, channel, component, getList, signal) {
+    const previous = readCache(profile, channel, component)
+    const repository = profile.repositories[channel][component]
+    const releases = await getList(repository)
+    const match = selectProduct(releases, profile, channel, component)
+    if (!match) {
+      if (previous) throw new Error("此前验证的 GitHub 发布已撤回")
+      return null
+    }
+    const { release, version } = match
+    const [bytes, signature] = await Promise.all([
+      readAsset(release, repository, PRODUCT_FILES.manifest, MAX_MANIFEST_BYTES, signal),
+      readAsset(release, repository, PRODUCT_FILES.signature, 64, signal, 64),
+    ])
+    const verified = verifyManifest(bytes, signature, profile, { channel, component, repository, version, tag: release.tag_name })
+    for (const asset of Object.values(verified.manifest.assets)) {
+      const file = asset.encrypted ?? asset
+      listedAsset(release, file.fileName, { exact: file.sizeBytes })
+    }
+    const proof = proofOf(bytes, signature)
+    pin(profile, channel, component, readCache(profile, channel, component) ?? previous, verified, proof, release.published_at)
+    return { verified, proof, releases, repository, release: publicRelease(verified, profile, release.published_at) }
   }
   function begin(profile, channel) {
     profile = validateProfile(profile)
     if (!CHANNELS.includes(channel)) throw new Error("更新频道无效")
-    return { profile, channel, client: clientFor({ profile, channel }), deviceClient: null }
-  }
-  function candidate(request, meta, component) {
-    const { profile, channel, client } = request
-    const result = client.selectRelease(meta, { profileId: profile.id, channel, component })
-    if (result.status === "not-found") return null
-    return { ...result.verified, signedTarget: result.release, proof: result.release.publisherProof,
-      release: publicRelease(result.verified, result.release, profile) }
-  }
-  async function claim(request, result, meta) {
-    if (result.manifest.access === "public") {
-      if (Object.values(result.manifest.assets).some(asset => asset.encrypted)) throw new Error("此发布使用旧版加密制品，不支持自动安装")
-      return null
+    const signal = AbortSignal.timeout(90_000)
+    const lists = new Map()
+    function getList(repository) {
+      if (!lists.has(repository)) lists.set(repository, list(repository, signal))
+      return lists.get(repository)
     }
-    if (result.manifest.schemaVersion !== 6) throw new Error("此受控制品不支持当前的 TUF 领钥协议")
-    if (!request.deviceClient) {
-      let identity
-      try { identity = getDeviceIdentity() } catch { /* 安全存储不可用时，仅阻止受控安装。 */ }
-      if (!identity) throw new KeyClaimError("本机设备身份不可用", "NO_DEVICE_IDENTITY", 401)
-      request.deviceClient = clientFor({ profile: request.profile, channel: request.channel, deviceIdentity: identity })
-    }
-    const client = request.deviceClient
-    const claimOnce = () => client.claimDek(result.signedTarget, meta)
-    let grant
-    try { grant = await claimOnce() } catch (error) {
-      if (!(error instanceof KeyClaimError) || error.code !== "DEVICE_NOT_FOUND") throw error
-      if (!registering) {
-        registering = client.registerDevice({ channel: request.channel, appVersion: getAppVersion() })
-          .finally(() => { registering = null })
-      }
-      await registering
-      grant = await claimOnce()
-    }
-    if (!Buffer.isBuffer(grant?.dek) || grant.dek.length !== 32) {
-      if (Buffer.isBuffer(grant?.dek)) grant.dek.fill(0)
-      throw new Error("更新服务器没有返回有效的设备领钥回执")
-    }
-    return grant.dek
+    return { profile, signal, getList }
   }
   async function check(profile, channel) {
-    const checkedNow = new Date().toISOString()
-    function failure(error) {
-      return { components: Object.fromEntries(COMPONENTS.map(component => [component, {
-        status: "error", release: null, message: error.message || "更新服务器发布验证失败",
-      }])), checkedAt: checkedNow }
-    }
-    let request, meta, stale = false
-    try {
-      request = begin(profile, channel)
-      try { meta = await request.client.syncMetadata() } catch (error) {
-        if (error.code !== "TUF_UNAVAILABLE") throw error
-        meta = request.client.readCachedMetadata()
-        if (!meta) throw error
-        stale = true
-      }
-      publisherMatches(request.profile, meta.root)
-    } catch (error) { return failure(error) }
+    const request = begin(profile, channel)
+    const { signal, getList } = request
     const results = await Promise.all(COMPONENTS.map(async (component) => {
       let result
       try {
-        result = candidate(request, meta, component)
-        if (stale) {
-          // 离线未重新核实设备授权，不展示受控内容也不领钥。
-          return [component, { status: "stale", release: result?.manifest.access === "public" ? result.release : null,
-            message: "更新服务器暂不可达；缓存仅供查看" }]
-        }
+        result = await candidate(request.profile, channel, component, getList, signal)
         if (!result) return [component, { status: "not-found", release: null }]
-        const dek = await claim(request, result, meta)
-        dek?.fill(0)
+        const dek = await resolveAutomaticDek(result.verified, request.profile, channel)
+        if (Buffer.isBuffer(dek)) dek.fill(0)
         return [component, { status: "available", release: result.release }]
       } catch (error) {
-        if (result && error instanceof KeyClaimError && DEVICE_DENIALS.has(error.code)) {
+        if (error instanceof LockedReleaseError && result) {
           return [component, { status: "locked", release: result.release, message: error.message }]
         }
-        return [component, { status: "error", release: null, message: error.message || "更新服务器发布验证失败" }]
+        if (error instanceof ReleaseNetworkError || signal.aborted) {
+          const cached = readCache(request.profile, channel, component)
+          if (cached) return [component, { status: "stale",
+            release: publicRelease(cached.verified, request.profile, cached.publishedAt),
+            message: "GitHub 网络不可用；缓存仅供查看" }]
+        }
+        return [component, { status: "error", release: null, message: error.message || "GitHub 发布验证失败" }]
       }
     }))
-    const deadline = Math.min(...["root", "timestamp", "snapshot", "targets"].map(role => Date.parse(meta[role].signed.expires)))
-    return { components: Object.fromEntries(results), checkedAt: meta.checkedAt || checkedNow,
-      ...(Number.isFinite(deadline) ? { validUntil: new Date(deadline).toISOString() } : {}) }
+    return { components: Object.fromEntries(results), checkedAt: new Date().toISOString() }
   }
   async function confirm(profile, channel, component, target) {
     const request = begin(profile, channel)
@@ -132,15 +205,12 @@ function createReleaseChecker({ tufClientFactory, getDeviceIdentity = () => null
         target?.component !== component || typeof target?.version !== "string" || !/^[a-f0-9]{64}$/.test(target?.digest)) {
       throw new Error("更新选择已失效，请重新检查并确认")
     }
-    const meta = await request.client.syncMetadata()
-    publisherMatches(request.profile, meta.root)
-    const result = candidate(request, meta, component)
-    if (!result || result.release.target.version !== target.version || result.digest !== target.digest) {
-      throw new Error("更新服务器的目标发布已变化，请重新检查并确认")
+    const result = await candidate(request.profile, channel, component, request.getList, request.signal)
+    if (!result || result.release.target.version !== target.version || result.release.target.digest !== target.digest) {
+      throw new Error("GitHub 发布已变化，请重新检查并确认")
     }
-    const dek = await claim(request, result, meta)
-    const { manifest, digest, signerFingerprint, official, proof } = result
-    return { manifest, digest, signerFingerprint, official, proof, dek }
+    const dek = await resolveAutomaticDek(result.verified, request.profile, channel)
+    return { ...result.verified, proof: result.proof, dek }
   }
   return { check, confirm }
 }

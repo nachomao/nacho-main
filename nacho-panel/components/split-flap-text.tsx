@@ -1,7 +1,7 @@
 "use client"
 
 import { type CSSProperties, useEffect, useRef, useState } from "react"
-import { useMotionPreference } from "@/lib/motion-preference"
+import { useReducedMotion } from "motion/react"
 import { cn } from "@/lib/utils"
 import styles from "./split-flap-text.module.css"
 
@@ -92,7 +92,7 @@ export function SplitFlapText({
   flipsPerChar = 5,
   charset = DEFAULT_CHARSET,
 }: SplitFlapTextProps) {
-  const { reduceMotion } = useMotionPreference()
+  const reduceMotion = useReducedMotion()
   const animationFrameRef = useRef<number | null>(null)
   const [tiles, setTiles] = useState<FlapTile[]>(() => createBlankTiles(text))
 

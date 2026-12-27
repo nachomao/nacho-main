@@ -150,7 +150,10 @@ export function ClientsPanel() {
   const [query, setQuery] = useState("")
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [managingClientId, setManagingClientId] = useState<string | null>(null)
-  const [enterClass, setEnterClass] = useState("")
+  /* 离场层与方向，与顶部标签切换（clients-view）使用同一套卡片平移动画 */
+  const [exiting, setExiting] = useState<{ kind: "list" } | { kind: "manage"; client: Client } | null>(null)
+  const [direction, setDirection] = useState<1 | -1>(1)
+  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { clients, groups, loading, refreshing, refresh, apiRequest } = useServerData()
   const { confirm } = useConfirm()
   const error: string | null = null
@@ -182,16 +185,24 @@ export function ClientsPanel() {
     }
   }
 
-  // 立即卸载旧面板，避免离场副本重复挂载请求或截获键盘焦点。
+  /* 进入管理面板：列表卡片上移离场，管理卡片从下方贴上来 */
   const enterManage = (client: Client) => {
-    setEnterClass("animate-panel-enter")
+    setDirection(1)
+    setExiting({ kind: "list" })
     setManagingClientId(client.id)
+    if (exitTimer.current) clearTimeout(exitTimer.current)
+    // 与 animate-panel-exit 动画时长保持一致
+    exitTimer.current = setTimeout(() => setExiting(null), 500)
   }
 
+  /* 返回列表：管理卡片下移离场，列表卡片从上方贴下来 */
   const exitManage = () => {
     if (!managingClient) return
-    setEnterClass("animate-panel-enter-down")
+    setDirection(-1)
+    setExiting({ kind: "manage", client: managingClient })
     setManagingClientId(null)
+    if (exitTimer.current) clearTimeout(exitTimer.current)
+    exitTimer.current = setTimeout(() => setExiting(null), 500)
   }
 
   const managePanel = (client: Client) => <ClientManagementPanel client={client} onBack={exitManage} />
@@ -248,11 +259,19 @@ export function ClientsPanel() {
     </PanelShell>
   )
 
+  const enterClass = direction === 1 ? "animate-panel-enter" : "animate-panel-enter-down"
+  const exitClass = direction === 1 ? "animate-panel-exit" : "animate-panel-exit-down"
+
   return (
     <div className="relative h-full w-full overflow-hidden">
+      {exiting && (
+        <div key={`exit-${exiting.kind}`} className={cn("pointer-events-none absolute inset-0", exitClass)} aria-hidden>
+          {exiting.kind === "manage" ? managePanel(exiting.client) : listPanel}
+        </div>
+      )}
       <div
         key={managingClient ? `manage-${managingClient.id}` : "list"}
-        className={cn("absolute inset-0", enterClass)}
+        className={cn("absolute inset-0", exiting && enterClass)}
       >
         {managingClient ? managePanel(managingClient) : listPanel}
       </div>
@@ -787,7 +806,7 @@ function UpdateActionControl({
             strokeLinecap="round"
             strokeDasharray={queued ? `${circumference * 0.16} ${circumference}` : circumference}
             strokeDashoffset={queued ? 0 : dashOffset}
-            style={{ transition: queued ? "none" : "stroke-dashoffset var(--motion-update) var(--motion-ease)" }}
+            style={{ transition: queued ? "none" : "stroke-dashoffset 700ms cubic-bezier(0.32,0.72,0,1)" }}
           />
         </svg>
         <span

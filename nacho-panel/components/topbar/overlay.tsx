@@ -5,8 +5,8 @@ import { createPortal } from "react-dom"
 import { X } from "lucide-react"
 import { holdForegroundMotion } from "@/lib/foreground-motion"
 
-import { useMotionPreference } from "@/lib/motion-preference"
-import { motionMs } from "@/lib/motion-timing"
+/** 弹层入场 460ms / 退场 420ms，取较长者作为前台动效优先期 */
+const overlayTransitionMs = 460
 
 /**
  * 高度动画容器：用 ResizeObserver 监听内容自然高度，
@@ -39,7 +39,7 @@ function AnimatedHeight({ maxHeight, children }: { maxHeight: string; children: 
       className="w-full overflow-hidden"
       style={{
         height: height ?? "auto",
-        transition: readyRef.current ? "height var(--motion-tab) var(--motion-ease)" : "none",
+        transition: readyRef.current ? "height 420ms cubic-bezier(0.22,1,0.36,1)" : "none",
       }}
     >
       {/* 内层按内容自然定高（受同样的 max-height 约束），内部滚动逻辑不受影响 */}
@@ -50,51 +50,54 @@ function AnimatedHeight({ maxHeight, children }: { maxHeight: string; children: 
   )
 }
 
-/** 入场由 @starting-style 启动，反向时从当前位置继续。退场层立即退出交互。 */
+/**
+ * 弹层挂载/退场过渡钩子：open 关闭时先播放渐隐，过渡结束后再卸载。
+ * mounted 控制 DOM 挂载，shown 驱动模糊缩放渐显/渐隐（与安装弹窗动效一致）。
+ */
 export function useOverlayTransition(open: boolean, onClose?: () => void) {
-  const { reduceMotion } = useMotionPreference()
-  const [retained, setRetained] = useState(false)
-  const mounted = open || (retained && !reduceMotion)
-
-  useLayoutEffect(() => {
-    if (!open) return
-    setRetained(true)
-    const trigger = document.activeElement
-    return () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
-    }
-  }, [open])
-
-  useLayoutEffect(() => {
-    if (open) return
-    if (!retained) return
-    if (reduceMotion) {
-      setRetained(false)
-      return
-    }
-    const timer = window.setTimeout(() => setRetained(false), motionMs.overlayOut)
-    return () => window.clearTimeout(timer)
-  }, [open, retained, reduceMotion])
+  const [mounted, setMounted] = useState(false)
+  const [shown, setShown] = useState(false)
 
   useEffect(() => {
-    if (!open || !onClose) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented) onClose()
+    if (open) {
+      setMounted(true)
+      if (!onClose) return
+      const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+      window.addEventListener("keydown", onKey)
+      return () => window.removeEventListener("keydown", onKey)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    setShown(false)
+    const t = setTimeout(() => setMounted(false), 460)
+    return () => clearTimeout(t)
   }, [open, onClose])
 
-  useLayoutEffect(() => {
-    if (!mounted || reduceMotion) return
-    const overlayTransitionMs = open ? motionMs.overlayIn : motionMs.overlayOut
-    return holdForegroundMotion(overlayTransitionMs + 40)
-  }, [mounted, open, reduceMotion])
+  useEffect(() => {
+    if (!mounted || !open) return
+    let r2 = 0
+    const r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => setShown(true))
+    })
+    return () => {
+      cancelAnimationFrame(r1)
+      cancelAnimationFrame(r2)
+    }
+  }, [mounted, open])
 
-  return mounted
+  // 入场（shown 变 true）与退场（shown 变 false）各持有一段前台动效优先期，覆盖 460ms 过渡
+  useEffect(() => {
+    if (!mounted) return
+    const release = holdForegroundMotion(overlayTransitionMs + 40)
+    const timer = setTimeout(release, overlayTransitionMs + 40)
+    return () => {
+      clearTimeout(timer)
+      release()
+    }
+  }, [mounted, shown])
+
+  return { mounted, shown }
 }
 
-/** 居中模态外壳：Portal 到 body，含遮罩与缩放入退场动效 */
+/** 居中模态外壳：Portal 到 body，含遮罩与模糊缩放入退场动效 */
 export function ModalShell({
   open,
   onClose,
@@ -111,13 +114,11 @@ export function ModalShell({
   align?: "center" | "top"
   children: React.ReactNode
 }) {
-  const mounted = useOverlayTransition(open, onClose)
+  const { mounted, shown } = useOverlayTransition(open, onClose)
   if (!mounted || typeof document === "undefined") return null
 
   return createPortal(
     <div
-      data-overlay={open ? "open" : "closed"}
-      inert={!open}
       className={
         align === "top"
           ? "fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh] sm:p-6 sm:pt-[14vh]"
@@ -128,12 +129,24 @@ export function ModalShell({
         aria-label="关闭"
         onClick={onClose}
         className="fixed inset-0 bg-background/70 backdrop-blur-sm"
+        style={{
+          opacity: shown ? 1 : 0,
+          transition: shown ? "opacity 360ms ease-out" : "opacity 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={label}
         className={`card-glow relative z-10 w-full ${maxWidth} overflow-hidden rounded-3xl bg-card`}
+        style={{
+          transform: shown ? "translateY(0) scale(1)" : "translateY(12px) scale(0.97)",
+          opacity: shown ? 1 : 0,
+          filter: shown ? "blur(0px)" : "blur(8px)",
+          transition: shown
+            ? "transform 460ms cubic-bezier(0.22,1,0.36,1), opacity 460ms ease-out, filter 460ms ease-out"
+            : "transform 420ms cubic-bezier(0.55,0,0.68,0.4), opacity 420ms cubic-bezier(0.55,0,0.68,0.4), filter 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       >
         <AnimatedHeight maxHeight="calc(100dvh - 2rem)">{children}</AnimatedHeight>
       </div>
@@ -154,21 +167,33 @@ export function DrawerShell({
   label: string
   children: React.ReactNode
 }) {
-  const mounted = useOverlayTransition(open, onClose)
+  const { mounted, shown } = useOverlayTransition(open, onClose)
   if (!mounted || typeof document === "undefined") return null
 
   return createPortal(
-    <div data-overlay={open ? "open" : "closed"} inert={!open} className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex justify-end">
       <button
         aria-label="关闭"
         onClick={onClose}
         className="fixed inset-0 bg-background/60 backdrop-blur-sm"
+        style={{
+          opacity: shown ? 1 : 0,
+          transition: shown ? "opacity 360ms ease-out" : "opacity 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={label}
         className="card-glow relative z-10 m-3 flex w-full max-w-md flex-col overflow-hidden rounded-3xl bg-card sm:m-4"
+        style={{
+          transform: shown ? "translateX(0)" : "translateX(28px)",
+          opacity: shown ? 1 : 0,
+          filter: shown ? "blur(0px)" : "blur(8px)",
+          transition: shown
+            ? "transform 460ms cubic-bezier(0.22,1,0.36,1), opacity 460ms ease-out, filter 460ms ease-out"
+            : "transform 420ms cubic-bezier(0.55,0,0.68,0.4), opacity 420ms cubic-bezier(0.55,0,0.68,0.4), filter 420ms cubic-bezier(0.55,0,0.68,0.4)",
+        }}
       >
         {children}
       </aside>

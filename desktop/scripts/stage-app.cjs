@@ -1,6 +1,5 @@
 const fs = require("node:fs")
 const path = require("node:path")
-const { PINNED_ROOT_FILE, configuredRoot } = require("../src/tuf-trust.cjs")
 
 const desktopDir = path.resolve(__dirname, "..")
 const rootDir = path.resolve(desktopDir, "..")
@@ -12,7 +11,6 @@ const panelStandaloneDir = fs.existsSync(path.join(standaloneRoot, "server.js"))
 const appDir = path.join(desktopDir, "app")
 const stagedPanelDir = path.join(appDir, "panel")
 const stagedDependenciesDir = path.join(appDir, "panel-deps")
-const rootTrust = configuredRoot()
 
 function removeIfExists(target) {
   fs.rmSync(target, { recursive: true, force: true })
@@ -47,10 +45,9 @@ copyRequired(path.join(desktopDir, "build", "credential-protector", "nacho-crede
   path.join(appDir, "nacho-credential-protector.exe"))
 copyRequired(path.join(desktopDir, "src", "updates.cjs"), path.join(appDir, "updates.cjs"))
 copyRequired(path.join(desktopDir, "src", "update-handoff.cjs"), path.join(appDir, "update-handoff.cjs"))
-for (const filename of ["release-manifest.cjs", "envelope-crypto.cjs", "tuf-client.cjs", "tuf-trust.cjs", "release-http.cjs", "release-discovery.cjs", "release-age.cjs", "release-stage.cjs", "update-settings.cjs"]) {
+for (const filename of ["release-manifest.cjs", "envelope-crypto.cjs", "tuf-client.cjs", "release-http.cjs", "release-discovery.cjs", "release-age.cjs", "release-stage.cjs", "update-settings.cjs"]) {
   copyRequired(path.join(desktopDir, "src", filename), path.join(appDir, filename))
 }
-if (rootTrust) fs.writeFileSync(path.join(appDir, PINNED_ROOT_FILE), rootTrust.bytes)
 const localVerifierDir = path.join(stagedPanelDir, "update-verifier")
 fs.mkdirSync(localVerifierDir, { recursive: true })
 for (const filename of ["release-manifest.cjs", "envelope-crypto.cjs", "update-settings.cjs"]) {
@@ -96,7 +93,6 @@ fs.writeFileSync(
       name: "nacho-panel-runtime",
       version: desktopManifest.version,
       releaseChannel: desktopManifest.releaseChannel,
-      ...(rootTrust ? { tufRootSha256: rootTrust.digest } : {}),
       private: true,
       main: "main.cjs",
       description: "Nacho 面板桌面运行时",

@@ -1,7 +1,5 @@
 "use client"
 
-import { useMotionFlash } from "@/components/ui/use-motion-flash"
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
@@ -168,7 +166,7 @@ export function LogsView() {
   const [sourceFilter, setSourceFilter] = useState<"all" | Source>("all")
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [flashId, flash] = useMotionFlash()
+  const [flashId, setFlashId] = useState<string | null>(null)
 
   const listRef = useRef<HTMLDivElement>(null)
   // 已见过的日志 id，用于识别本轮新增条目并只对新增项做高亮
@@ -192,7 +190,8 @@ export function LogsView() {
         setSources(srcList)
         setError(null)
         if (!isFirst && fresh) {
-          flash(fresh.id)
+          setFlashId(fresh.id)
+          setTimeout(() => setFlashId((cur) => (cur === fresh.id ? null : cur)), 900)
         }
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : "加载日志失败")
@@ -200,7 +199,7 @@ export function LogsView() {
         if (!silent) setLoading(false)
       }
     },
-    [apiRequest, flash],
+    [apiRequest],
   )
 
   useEffect(() => {
@@ -398,7 +397,7 @@ export function LogsView() {
                 <div
                   key={l.id}
                   className={cn(
-                    "rounded-xl border bg-surface/40 transition-all duration-[220ms]",
+                    "rounded-xl border bg-surface/40 transition-all duration-300",
                     meta.border,
                     flashId === l.id && "ring-2 ring-primary/50",
                   )}
@@ -429,7 +428,7 @@ export function LogsView() {
                     {hasDetail && (
                       <ChevronDown
                         className={cn(
-                          "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-[220ms]",
+                          "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300",
                           open && "rotate-180",
                         )}
                       />
@@ -437,7 +436,7 @@ export function LogsView() {
                   </button>
                   {hasDetail && (
                     <div
-                      className="overflow-hidden transition-all duration-[220ms] ease-out"
+                      className="overflow-hidden transition-all duration-300 ease-out"
                       style={{ maxHeight: open ? "120px" : "0px", opacity: open ? 1 : 0 }}
                     >
                       <p className="border-t border-border px-3 py-2.5 pl-[92px] font-mono text-xs leading-relaxed text-muted-foreground">

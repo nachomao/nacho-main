@@ -99,7 +99,6 @@ export function BalanceCard() {
       setChartSize({ width, height })
     })
     observer.observe(node)
-    return () => observer.disconnect()
   }, [])
 
   // 把所选点的折线像素位置映射到 Y 轴标签（100% 在顶、0% 在底）所定义的刻度上。
@@ -206,7 +205,6 @@ export function BalanceCard() {
               />
               <YAxis hide domain={[0, 100]} />
               <Area
-                isAnimationActive={false}
                 type="monotone"
                 dataKey="high"
                 stroke="#329ee0"
@@ -221,7 +219,6 @@ export function BalanceCard() {
                 }}
               />
               <Area
-                isAnimationActive={false}
                 type="monotone"
                 dataKey="low"
                 stroke="#dcde52"
@@ -242,7 +239,7 @@ export function BalanceCard() {
               style={{ zIndex: 10 }}
             >
               <svg width="100%" height="100%" overflow="visible">
-                <g style={{ transition: "transform var(--motion-update) var(--motion-ease)", transform: `translateX(${pillLeft}px)` }}>
+                <g style={{ transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)", transform: `translateX(${pillLeft}px)` }}>
                   {/* 胶囊本体 */}
                   <rect
                     x={-13}
@@ -272,7 +269,7 @@ export function BalanceCard() {
                         lineHeight: 1,
                       }}
                     >
-                      <RollingNumber value={cpuValue} suffix="%" />
+                      <RollingNumber value={cpuValue} suffix="%" duration={650} />
                     </div>
                   </foreignObject>
                 </g>

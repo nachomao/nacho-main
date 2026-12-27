@@ -1,9 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useMotionPreference } from "@/lib/motion-preference"
-import { motionMs } from "@/lib/motion-timing"
-import { rollingSlots, getRollingDirection, type RollingDirection } from "@/lib/number-animation"
+import { useEffect, useRef, useState } from "react"
+import { alignRollingText, getRollingDirection, type RollingDirection } from "@/lib/number-animation"
 
 interface RollingNumberProps {
   /** 目标数值 */
@@ -35,8 +33,17 @@ function RollingCharacter({
   delay: number
   duration: number
 }) {
-  const timing = `${duration}ms var(--motion-ease) ${delay}ms both`
-  const offset = direction === "up" ? "100%" : "-100%"
+  const [active, setActive] = useState(false)
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setActive(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const upward = direction === "up"
+  const oldTranslate = active ? (upward ? "-100%" : "100%") : "0%"
+  const newTranslate = active ? "0%" : upward ? "100%" : "-100%"
+  const transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`
 
   return (
     <span
@@ -63,8 +70,9 @@ function RollingCharacter({
         style={{
           position: "absolute",
           inset: 0,
-          animation: `digit-out ${timing}`,
-          transform: `translateY(calc(-1 * ${offset}))`,
+          transform: `translateY(${oldTranslate})`,
+          transition,
+          willChange: "transform",
         }}
       >
         {previous === " " ? "\u00a0" : previous}
@@ -74,8 +82,9 @@ function RollingCharacter({
         style={{
           position: "absolute",
           inset: 0,
-          animation: `digit-in ${timing}`,
-          transform: `translateY(${offset})`,
+          transform: `translateY(${newTranslate})`,
+          transition,
+          willChange: "transform",
         }}
       >
         {next === " " ? "\u00a0" : next}
@@ -87,36 +96,52 @@ function RollingCharacter({
 export function RollingNumber({
   value,
   decimals = 0,
-  duration = motionMs.update,
+  duration = 650,
   prefix = "",
   suffix = "",
   className,
 }: RollingNumberProps) {
   const text = value.toFixed(decimals)
-  const { reduceMotion } = useMotionPreference()
-  const [transition, setTransition] = useState({ previous: text, next: text })
-  // 仅当显示文本变化时重新对齐；中断时以上一个目标为起点，不排队播放历史值。
-  if (transition.next !== text) {
-    setTransition({ previous: reduceMotion ? text : transition.next, next: text })
-  }
-  const direction = reduceMotion ? "none" : getRollingDirection(Number(transition.previous), value)
-  const slots = rollingSlots(direction === "none" ? text : transition.previous, text)
-  const rollDuration = Math.min(290, Math.max(200, duration))
-  const total = rollDuration + Math.max(...slots.map((slot) => slot.delay))
+  const targetRef = useRef(value)
+  const textRef = useRef(text)
+  const transitionIdRef = useRef(0)
+  const [transition, setTransition] = useState(() => ({
+    id: 0,
+    previous: text,
+    next: text,
+    direction: "none" as RollingDirection,
+  }))
 
   useEffect(() => {
-    if (transition.previous === transition.next) return
-    const finish = () => setTransition({ previous: text, next: text })
-    if (direction === "none") return finish()
-    const timer = window.setTimeout(finish, total)
-    return () => window.clearTimeout(timer)
-  }, [transition, direction, text, total])
+    const direction = getRollingDirection(targetRef.current, value)
+    const previous = textRef.current
+    targetRef.current = value
+    textRef.current = text
+
+    if (direction === "none" && previous === text) return
+
+    transitionIdRef.current += 1
+    setTransition({
+      id: transitionIdRef.current,
+      previous,
+      next: text,
+      direction,
+    })
+  }, [text, value])
+
+  const aligned = alignRollingText(transition.previous, transition.next)
+  const previousChars = aligned.previous.split("")
+  const nextChars = aligned.next.split("")
+  const changedDigitCount = nextChars.filter((character, index) => {
+    return character !== previousChars[index] && /\d/.test(character)
+  }).length
+  let changedDigitIndex = -1
 
   return (
     <span
       className={className}
       aria-label={`${prefix}${text}${suffix}`}
-      data-rolling-direction={direction}
+      data-rolling-direction={transition.direction}
       data-rolling-from={transition.previous}
       data-rolling-to={transition.next}
       style={{
@@ -127,20 +152,33 @@ export function RollingNumber({
       }}
     >
       <span aria-hidden="true">{prefix}</span>
-      {slots.map(({ from, to, place, delay }) =>
-        from !== to && direction !== "none" ? (
-          <RollingCharacter
-            key={`${place}-${from}-${to}`}
-            previous={from}
-            next={to}
-            direction={direction}
-            delay={delay}
-            duration={rollDuration}
-          />
-        ) : (
-          <span key={place} style={{ display: "inline-block" }}>{to}</span>
-        ),
-      )}
+      {nextChars.map((character, index) => {
+        const previousCharacter = previousChars[index]
+        const changed = character !== previousCharacter
+
+        if (changed && /\d/.test(character)) changedDigitIndex += 1
+
+        if (changed && transition.direction !== "none") {
+          // 右侧变化位先动、左侧稍后，形成 iOS 风格的轻微级联。
+          const delay = /\d/.test(character) ? (changedDigitCount - 1 - changedDigitIndex) * 45 : 0
+          return (
+            <RollingCharacter
+              key={`${transition.id}-${index}`}
+              previous={previousCharacter}
+              next={character}
+              direction={transition.direction}
+              delay={delay}
+              duration={duration}
+            />
+          )
+        }
+
+        return (
+          <span key={`${transition.id}-${index}`} style={{ display: "inline-block" }}>
+            {character === " " ? "\u00a0" : character}
+          </span>
+        )
+      })}
       <span aria-hidden="true">{suffix}</span>
     </span>
   )

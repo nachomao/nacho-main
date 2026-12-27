@@ -13,13 +13,13 @@ import { useConfirm } from "@/components/ui/confirm-dialog"
 import type { LocalControlServerStatus } from "@/lib/local-control-server-types"
 import { PANEL_VERSION_LABEL, formatReleaseVersion } from "@/lib/panel-version"
 import {
-  canOfferInstall, expireUpdateSnapshot, installationSourceNotice, versionOrder, type DesktopRelease, type UpdateCheck, type ReleaseAsset,
+  canOfferInstall, installationSourceNotice, versionOrder, type DesktopRelease, type GithubCheck,
   type ReleaseChannel, type ReleasePart, type UpdateSettings,
 } from "@/lib/github-update-ui"
 import { newerPanelInstallState, panelInstallActive, PANEL_INSTALL_LABELS, type PanelInstallState } from "@/lib/panel-install-progress"
 import { cn } from "@/lib/utils"
 
-type Entry = { version: string; releaseType: string; publishedAt: string | null; asset: ReleaseAsset & { encrypted?: ReleaseAsset }; title?: string; notes?: string }
+type Entry = { version: string; releaseType: string; publishedAt: string | null; sizeBytes: number; title?: string; notes?: string }
 type Runtime = {
   version: string; minPanelVersion: string; agentArtifactVersion: string | null; updateExecutor: boolean
   updateStatus: { phase: string; version?: string | null; error?: string } | null
@@ -52,11 +52,11 @@ const TONE_BADGE: Record<Tone, string> = {
 }
 
 
-function releaseEntry(part: ReleasePart | undefined, assetId: "installer" | "source" | "agent"): Entry | undefined {
+function releaseEntry(part: ReleasePart | undefined, asset: "installer" | "source" | "agent"): Entry | undefined {
   const release = part?.release
-  const asset = release?.assets?.[assetId]
-  if (!release || part?.status === "locked" || !asset) return undefined
-  return { version: release.target.version, releaseType: release.target.channel, publishedAt: release.publishedAt, asset, title: release.title, notes: release.notes }
+  const sizeBytes = release?.sizeBytesByAsset[asset]
+  if (!release || part?.status === "locked" || sizeBytes === undefined) return undefined
+  return { version: release.target.version, releaseType: release.target.channel, publishedAt: release.publishedAt, sizeBytes, title: release.title, notes: release.notes }
 }
 
 function releaseStatus(part: ReleasePart | undefined, available: boolean, disconnected = false): Status {
@@ -74,7 +74,7 @@ export function UpdatesPanel() {
   const { confirm } = useConfirm()
   const [bridge, setBridge] = useState<typeof window.nachoUpdates>()
   const [settings, setSettings] = useState<UpdateSettings | null>(null)
-  const [check, setCheck] = useState<UpdateCheck | null>(null)
+  const [check, setCheck] = useState<GithubCheck | null>(null)
   const [runtime, setRuntime] = useState<Runtime | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
@@ -121,11 +121,11 @@ export function UpdatesPanel() {
     if (developerPreview || !bridge) return
     try {
       const result = await bridge.check(force)
-      if (mounted.current) setCheck(expireUpdateSnapshot(result))
+      if (mounted.current) setCheck(result)
     } catch (error) {
       if (mounted.current) {
         setCheck(null)
-        setNotice({ text: error instanceof Error ? error.message : "更新服务器检查失败", error: true })
+        setNotice({ text: error instanceof Error ? error.message : "GitHub 更新检查失败", error: true })
       }
     }
   }, [bridge, developerPreview])
@@ -140,24 +140,11 @@ export function UpdatesPanel() {
     })
     void refresh()
     void bridge.getPanelInstallState?.().then(update).catch(() => {})
-    const stopA = bridge.onAvailable?.(result => { if (active) setCheck(expireUpdateSnapshot(result)) })
+    const stopA = bridge.onAvailable?.(result => { if (active) setCheck(result) })
     const stopB = bridge.onPanelInstallProgress?.(update)
     const stopC = bridge.onTransferProgress?.(setProgress)
     return () => { active = false; stopA?.(); stopB?.(); stopC?.() }
   }, [bridge, developerPreview, refresh])
-
-  useEffect(() => {
-    if (!check?.validUntil) return
-    const until = Date.parse(check.validUntil)
-    let timer: ReturnType<typeof setTimeout>
-    function scheduleExpiry() {
-      const delay = until - Date.now()
-      if (delay > 0) timer = setTimeout(scheduleExpiry, Math.min(delay, 2_147_483_647))
-      else setCheck(current => current ? expireUpdateSnapshot(current) : current)
-    }
-    scheduleExpiry()
-    return () => clearTimeout(timer)
-  }, [check])
 
   async function checkNow() {
     setChecking(true)
@@ -241,11 +228,9 @@ export function UpdatesPanel() {
       <section className="space-y-4 rounded-2xl border border-border bg-card p-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold">更新服务器</h2>
-            <p className="mt-1 text-xs text-muted-foreground">发布信息由更新服务器签名，安装由你确认。</p>
-            {check?.checkedAt && <p className="mt-1 text-xs text-muted-foreground">
-              {Object.values(check.components).some(part => part.status === "stale") ? "缓存验证于 " : "检查于 "}{formatTime(check.checkedAt)}
-            </p>}
+            <h2 className="text-sm font-semibold">GitHub 更新</h2>
+            <p className="mt-1 text-xs text-muted-foreground">面板与服务端独立检查，安装由你确认。</p>
+            {check?.checkedAt && <p className="mt-1 text-xs text-muted-foreground">检查于 {formatTime(check.checkedAt)}</p>}
           </div>
           <button type="button" className={cn(inlineButton, "inline-flex items-center gap-2")} disabled={!bridge || developerPreview || anyBusy} onClick={() => void checkNow()}>
             <RefreshCw className={cn("size-3.5", checking && "animate-spin motion-reduce:animate-none")} />{checking ? "正在检查" : "检查更新"}
@@ -274,7 +259,7 @@ export function UpdatesPanel() {
                 <p className="font-mono">{source.signerFingerprint}</p></div>
             </Notice>}
             <p className="text-xs text-muted-foreground">
-              设备身份与签名轮换由系统处理。非官方来源还须由更新服务器授权。
+              设备身份与签名密钥已由系统在后台自动托管与跟随轮换，无需手动输入或导入任何密钥。
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={inlineButton} disabled={anyBusy} aria-expanded={formOpen} onClick={() => setFormOpen(!formOpen)}>添加非官方来源</button>
@@ -310,7 +295,7 @@ export function UpdatesPanel() {
           {component}：{part.message ?? (part.status === "stale" ? "显示上次验证的结果；缓存不能用于安装。" : "当前未取得可用的已验证发行。")}
         </Notice>)}
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <ComponentCard icon={<Monitor className="size-5" />} title="Windows 面板" subtitle="桌面控制面板"
           status={releaseStatus(panelPart, panelNew)} current={PANEL_VERSION_LABEL} latest={label(panelEntry)} hasUpdate={panelNew} release={panelEntry}
           note={panelEntry && panelPart?.release ? (installationSourceNotice(panelPart.release) ?? "安装时面板会退出并重启。") : "尚未取得可用的面板版本。"}
@@ -361,7 +346,7 @@ function ComponentCard({
 }) {
   const ready = !disabled && !loading
   return (
-    <section aria-label={title} className="card-glow flex min-w-0 flex-col gap-4 rounded-3xl bg-card p-5">
+    <section aria-label={title} className="card-glow flex flex-col gap-4 rounded-3xl bg-card p-5">
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface/60 text-foreground" aria-hidden="true">
@@ -394,26 +379,11 @@ function ComponentCard({
 
       {release && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span className="tabular-nums">{size(release.asset.sizeBytes)}</span>
+          <span className="tabular-nums">{size(release.sizeBytes)}</span>
           <span aria-hidden="true" className="size-1 rounded-full bg-muted-foreground/40" />
           {release.publishedAt && <span className="tabular-nums">发布于 {formatTime(release.publishedAt)}</span>}
         </p>
       )}
-
-      {release && <details className="min-w-0 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">制品与 SHA-256</summary>
-        <dl className="mt-2 space-y-2">
-          {(release.asset.encrypted ? [
-            ["安装明文", release.asset], ["下载密文", release.asset.encrypted],
-          ] as const : [["下载制品", release.asset]] as const).map(([kind, asset]) => (
-            <div key={kind} className="min-w-0 rounded-md bg-surface px-2 py-1.5">
-              <dt>{kind} · {size(asset.sizeBytes)}</dt>
-              <dd className="break-all">{asset.fileName}</dd>
-              <dd className="break-all font-mono">{asset.sha256}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>}
 
       <p className={cn("break-words text-xs leading-relaxed text-pretty", noteTone ? TONE_TEXT[noteTone] : "text-muted-foreground")}>{note}</p>
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import type { LucideIcon } from "lucide-react"
 import {
@@ -42,8 +42,16 @@ function NavItem({
   onPrefetch?: (item: NavItemData) => void
 }) {
   const [hovered, setHovered] = useState(false)
+  // 点击时的脉冲缩放：图标先变小再弹回
+  const [pulsing, setPulsing] = useState(false)
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const handleClick = () => {
+    // 文字缩回（下面图标靠回去），随后图标做点击脉冲
     setHovered(false)
+    setPulsing(true)
+    if (pulseTimer.current) clearTimeout(pulseTimer.current)
+    pulseTimer.current = setTimeout(() => setPulsing(false), 180)
     onSelect(item)
   }
 
@@ -64,24 +72,25 @@ function NavItem({
         aria-current={isActive ? "page" : undefined}
         onClick={handleClick}
         className={cn(
-          "group relative flex h-12 w-12 items-center justify-center rounded-full transition-all duration-150 ease-out",
+          "group relative flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 ease-out",
           isActive
             ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
             : "text-muted-foreground hover:bg-surface hover:text-foreground",
-          "hover:scale-[1.035] active:scale-95",
+          // 点击脉冲优先级最高：先缩到 90%，结束后回到正常/悬浮尺寸
+          pulsing ? "scale-90" : "hover:scale-110",
         )}
       >
         {/* 左侧高亮小长条（沿用原有动画） */}
         <span
           className={cn(
-            "absolute -left-3 h-7 w-1 rounded-full bg-primary motion-indicator",
+            "absolute -left-3 h-7 w-1 rounded-full bg-primary transition-all duration-300 ease-out",
             isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0",
           )}
         />
         <item.icon
           className={cn(
-            "h-5 w-5 transition-transform duration-150",
-            isActive ? "scale-110" : "group-hover:scale-110",
+            "h-5 w-5 transition-transform duration-300",
+            pulsing ? "scale-90" : isActive ? "scale-110" : "group-hover:scale-110",
           )}
         />
       </button>
@@ -89,7 +98,7 @@ function NavItem({
       {/* 悬浮展开的功能名称：下方图标让出空间，文字逐字由浅到深显现并消除模糊 */}
       <div
         className={cn(
-          "overflow-hidden transition-all duration-150 ease-out",
+          "overflow-hidden transition-all duration-300 ease-out",
           hovered ? "mt-1.5 max-h-7 opacity-100" : "mt-0 max-h-0 opacity-0",
         )}
       >
@@ -97,12 +106,12 @@ function NavItem({
           {chars.map((ch, i) => (
             <span
               key={i}
-              className="inline-block transition-[opacity,transform,filter] duration-150 ease-out"
+              className="inline-block transition-all duration-200 ease-out"
               style={{
                 opacity: hovered ? 1 : 0,
-                filter: hovered ? "blur(0px)" : "blur(1px)",
+                filter: hovered ? "blur(0px)" : "blur(3px)",
                 transform: hovered ? "translateY(0)" : "translateY(2px)",
-                transitionDelay: hovered ? `${i * 16}ms` : "0ms",
+                transitionDelay: hovered ? `${120 + i * 55}ms` : "0ms",
               }}
             >
               {ch}
@@ -142,7 +151,7 @@ export function Sidebar() {
     <aside className="electron-drag-region flex w-20 shrink-0 flex-col items-center justify-between py-6">
       <div className="flex flex-col items-center gap-8">
         {/* Logo - NachoNeko（全局品牌 Logo 组件） */}
-        <div className="group flex h-11 w-11 cursor-pointer items-center justify-center transition-transform duration-150 hover:scale-110">
+        <div className="group flex h-11 w-11 cursor-pointer items-center justify-center transition-transform duration-300 hover:scale-110">
           <BrandLogo className="h-11 w-11" />
         </div>
 
@@ -167,20 +176,20 @@ export function Sidebar() {
           onClick={goSettings}
           onMouseEnter={() => pathname !== "/settings" && router.prefetch("/settings")}
           className={cn(
-            "group flex h-12 w-12 items-center justify-center rounded-full transition-all duration-150 hover:scale-[1.035] active:scale-95",
+            "group flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 hover:scale-110 active:scale-90",
             pathname.startsWith("/settings")
               ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
               : "text-muted-foreground hover:bg-surface hover:text-foreground",
           )}
         >
-          <Settings className="h-5 w-5 transition-transform duration-200 group-hover:rotate-90" />
+          <Settings className="h-5 w-5 transition-transform duration-500 group-hover:rotate-90" />
         </button>
         <button
           aria-label="退出登录"
           onClick={lock}
-          className="group flex h-12 w-12 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:scale-110 hover:bg-surface hover:text-foreground active:scale-90"
+          className="group flex h-12 w-12 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-surface hover:text-foreground active:scale-90"
         >
-          <LogOut className="h-5 w-5 transition-transform duration-150 group-hover:translate-x-0.5" />
+          <LogOut className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
         </button>
       </div>
     </aside>

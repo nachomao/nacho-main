@@ -11,7 +11,7 @@ const repository = "test/server"
 const content = Buffer.from("signed source archive")
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex")
 
-async function fixture(t: { after: (fn: () => Promise<void>) => void }, schemaVersion = 5) {
+async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   const root = await mkdtemp(path.join(os.tmpdir(), "nacho-local-release-"))
   t.after(() => rm(root, { force: true, recursive: true }))
   const directory = path.join(root, "updates-v5", `local-server-${lease}`)
@@ -25,7 +25,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, schemaVe
     JSON.stringify({ profileId: profile.id, channel: "stable", profiles: [{ profile, signerFingerprint }] }))
   const asset = { fileName: "nacho-server-source-2.0.0.tar.gz", sha256: hash(content), sizeBytes: content.length }
   const bytes = Buffer.from(JSON.stringify({
-    schemaVersion, channel: "stable", component: "server", version: "2.0.0",
+    schemaVersion: 5, channel: "stable", component: "server", version: "2.0.0",
     source: { repository, commit: "a".repeat(40) },
     release: { repository, tag: "stable-server-v2.0.0" }, access: "public", title: "Test", notes: "Notes",
     compatibility: { minPanelVersion: "1.0.0", minServerVersion: "1.0.0", minAgentVersion: "1.0.0" },
@@ -66,12 +66,4 @@ test("local upgrader refuses untrusted, mismatched, or traversal receipts", asyn
   await assert.rejects(readLocalRelease(lease, f.env), /签名/)
   await writeFile(f.receipt, JSON.stringify({ target: { ...f.target, digest: "b".repeat(64) }, proof: f.proof }))
   await assert.rejects(readLocalRelease(lease, f.env), /不符/)
-})
-
-test("local upgrader accepts an original schema 6 publisher proof in the existing receipt", async (t) => {
-  const f = await fixture(t, 6)
-  const release = await readLocalRelease(lease, f.env)
-  const destination = path.join(f.root, "verified-v6.tar.gz")
-  await copyVerifiedLocalAsset(release, destination)
-  assert.deepEqual(await readFile(destination), content)
 })

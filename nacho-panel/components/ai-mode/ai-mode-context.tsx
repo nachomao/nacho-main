@@ -10,7 +10,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react"
-import { useMotionPreference } from "@/lib/motion-preference"
 import { holdForegroundMotion } from "@/lib/foreground-motion"
 import {
   AI_MODE_TIMING,
@@ -50,7 +49,6 @@ function extractElement(trigger: EnterTrigger): HTMLElement | null {
 }
 
 export function AIModeProvider({ children }: { children: ReactNode }) {
-  const { reduceMotion } = useMotionPreference()
   const [phase, setPhase] = useState<AIModePhase>("closed")
   const [origin, setOrigin] = useState<AIOriginPoint>(() => resolveAIOriginPoint(null, null))
 
@@ -61,16 +59,16 @@ export function AIModeProvider({ children }: { children: ReactNode }) {
       setOrigin(resolveAIOriginPoint(rect, { width: window.innerWidth, height: window.innerHeight }))
     }
     // 零黑屏等待：点击瞬间即进入 intro，按钮冲击波、底层 3D 退场与双螺旋核心同步启动
-    setPhase((p) => (p === "closed" || p === "exiting" ? (reduceMotion ? "active" : "intro") : p))
-  }, [reduceMotion])
+    setPhase((p) => (p === "closed" || p === "exiting" ? "intro" : p))
+  }, [])
 
   const introDone = useCallback(() => {
     setPhase((p) => (p === "intro" || p === "dimming" ? "entering" : p))
   }, [])
 
   const exit = useCallback(() => {
-    setPhase((p) => (p === "active" || p === "entering" || p === "intro" || p === "dimming" ? (reduceMotion ? "closed" : "exiting") : p))
-  }, [reduceMotion])
+    setPhase((p) => (p === "active" || p === "entering" || p === "intro" || p === "dimming" ? "exiting" : p))
+  }, [])
 
   // 过渡态期间暂停底层常驻 WebGL 光晕（Orb）逐帧重绘，保障 60fps 切入与退场帧率
   useEffect(() => {

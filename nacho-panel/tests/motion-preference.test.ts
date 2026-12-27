@@ -79,9 +79,8 @@ test("路由过渡、通知抽屉与 AI Mode 均接入统一动效偏好控制",
   const aiWorkspaceSource = readFileSync(new URL("../components/ai-mode/ai-workspace.tsx", import.meta.url), "utf8")
   const orbSource = readFileSync(new URL("../components/orb.tsx", import.meta.url), "utf8")
 
-  // PageTransition 订阅面板偏好 消除对 window.matchMedia 的依赖
-  assert.match(pageTransitionSource, /const \{ reduceMotion \} = useMotionPreference\(\)/)
-  assert.match(pageTransitionSource, /if \(!changed \|\| reduceMotion \|\| !el\) return/)
+  // PageTransition 使用 isReducedMotion() 消除对 window.matchMedia 的依赖
+  assert.match(pageTransitionSource, /const reduce = isReducedMotion\(\)/)
   assert.doesNotMatch(pageTransitionSource, /window\.matchMedia\(REDUCED_MOTION\)/)
 
   // 通知抽屉使用 isReducedMotion()
@@ -97,17 +96,4 @@ test("路由过渡、通知抽屉与 AI Mode 均接入统一动效偏好控制",
 
   // Orb 在 isReducedMotion() 时停止出帧渲染
   assert.match(orbSource, /if \(isReducedMotion\(\)\) return/)
-})
-
-test("开关能打断已开始的过渡，关闭后保留系统偏好独立性", () => {
-  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8")
-  assert.match(css, /html\[data-reduce-motion='true'\] \*[\s\S]*transition-duration: 0s !important;[\s\S]*animation-iteration-count: 1 !important;/)
-  const ai = readFileSync(new URL("../components/ai-mode/ai-mode-context.tsx", import.meta.url), "utf8")
-  assert.match(ai, /reduceMotion \? "active" : "intro"/)
-  assert.match(ai, /reduceMotion \? "closed" : "exiting"/)
-  for (const name of ["animated-password-input", "split-flap-text"]) {
-    const src = readFileSync(new URL("../components/" + name + ".tsx", import.meta.url), "utf8")
-    assert.match(src, /useMotionPreference\(\)/)
-    assert.doesNotMatch(src, /useReducedMotion\(/)
-  }
 })

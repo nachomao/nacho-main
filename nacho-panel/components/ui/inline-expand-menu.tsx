@@ -2,7 +2,7 @@
 
 /* 原位展开菜单：触发按钮不再另起浮层，卡片本体从按钮位置长出来。
  * 关闭态按钮仍参与文档流；展开期间布局宽度锁定为按钮自然宽度，卡片向一侧溢出，不推挤同行内容。
- * 展开时平滑减速，收回时沿原路快速归位；尺寸、阴影与内容层级都由同一开合进度驱动。 */
+ * 展开用无回弹弹簧，收回用略短弹簧平滑归位；尺寸、阴影与内容层级都由同一开合进度驱动。 */
 
 import {
   useCallback,
@@ -17,8 +17,9 @@ import { animate, motion, useMotionValue, useTransform } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useMotionPreference } from "@/lib/motion-preference"
 
-import { menuCloseMotion, menuOpenMotion, menuStill } from "@/lib/motion-timing"
-
+const OPEN = { type: "spring", visualDuration: 0.42, bounce: 0 } as const
+const CLOSE = { type: "spring", visualDuration: 0.36, bounce: 0.18 } as const
+const REDUCED = { duration: 0.16, ease: "easeOut" } as const
 const VIEWPORT_MARGIN = 8
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
@@ -187,12 +188,12 @@ export function InlineExpandMenu({
     if (open) {
       const raf = requestAnimationFrame(() => {
         if (generationRef.current !== generation) return
-        controlRef.current = animate(progress, 1, reduceMotion ? menuStill : menuOpenMotion)
+        controlRef.current = animate(progress, 1, reduceMotion ? REDUCED : OPEN)
       })
       return () => cancelAnimationFrame(raf)
     }
 
-    const collapse = animate(progress, 0, reduceMotion ? menuStill : menuCloseMotion)
+    const collapse = animate(progress, 0, reduceMotion ? REDUCED : CLOSE)
     controlRef.current = collapse
     void collapse.then(() => {
       if (generationRef.current === generation) setEngaged(false)

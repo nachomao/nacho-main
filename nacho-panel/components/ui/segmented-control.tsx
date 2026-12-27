@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
     if (!container || !btn) return
     const cRect = container.getBoundingClientRect()
     const bRect = btn.getBoundingClientRect()
-    setIndicator({ left: bRect.left - cRect.left + container.scrollLeft, width: bRect.width })
+    setIndicator({ left: bRect.left - cRect.left, width: bRect.width })
     // 首帧定位完成后再启用过渡，避免初始渲染时从 0 平移过来
     const id = requestAnimationFrame(() => setReady(true))
     return () => cancelAnimationFrame(id)
@@ -71,7 +71,7 @@ export function SegmentedControl<T extends string>({
       if (!btn) return
       const cRect = container.getBoundingClientRect()
       const bRect = btn.getBoundingClientRect()
-      setIndicator({ left: bRect.left - cRect.left + container.scrollLeft, width: bRect.width })
+      setIndicator({ left: bRect.left - cRect.left, width: bRect.width })
     })
     ro.observe(container)
     return () => ro.disconnect()
@@ -97,9 +97,9 @@ export function SegmentedControl<T extends string>({
         className={cn(
           "absolute bg-primary shadow-lg shadow-primary/25",
           isPill ? "inset-y-1 rounded-full" : "inset-y-1.5 rounded-xl",
-          ready && "motion-indicator",
+          ready && "transition-all duration-300 ease-out",
         )}
-        style={{ left: 0, transform: `translateX(${indicator.left}px)`, width: indicator.width }}
+        style={{ left: indicator.left, width: indicator.width }}
       />
       {options.map((o, i) => {
         const active = o.id === value
@@ -110,7 +110,6 @@ export function SegmentedControl<T extends string>({
               btnRefs.current[i] = el
             }}
             type="button"
-            aria-pressed={active}
             onClick={() => onChange(o.id)}
             className={cn(
               "relative z-10 flex items-center justify-center font-medium transition-colors duration-200",

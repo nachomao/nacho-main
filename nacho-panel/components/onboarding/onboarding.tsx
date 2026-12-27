@@ -44,7 +44,6 @@ export function Onboarding() {
 
   return (
     <div
-      inert={unlocking}
       aria-label={lockFlow ? "NachoPanel 锁屏" : "NachoPanel 初始化引导"}
       role="dialog"
       aria-modal="true"
@@ -52,8 +51,8 @@ export function Onboarding() {
       style={{
         // 离场：原地模糊渐隐（不做上滑位移），下方主页的浮现动效保持不变
         opacity: unlocking ? 0 : 1,
-        filter: unlocking ? "blur(2px)" : "blur(0px)",
-        transition: `opacity var(--motion-out) ${EASE}, filter var(--motion-out) ${EASE}`,
+        filter: unlocking ? "blur(8px)" : "blur(0px)",
+        transition: `opacity 1000ms ${EASE}, filter 1000ms ${EASE}`,
         pointerEvents: unlocking ? "none" : "auto",
         overflow: "hidden",
       }}

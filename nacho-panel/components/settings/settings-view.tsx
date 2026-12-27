@@ -34,7 +34,7 @@ export function SettingsView() {
   const { apiRequest, developerPreview, serverConnection } = useServerData()
   const [tab, setTab] = useState<TabId>("general")
   // 内容跟随药丸滑动方向水平平移进场
-  const [enterAnim, setEnterAnim] = useState("")
+  const [enterAnim, setEnterAnim] = useState("animate-slide-in-right")
   const [{ settings, saved }, setModel] = useState({ settings: defaultSettings, saved: defaultSettings })
   const [justSaved, setJustSaved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -221,15 +221,14 @@ export function SettingsView() {
           style={{ zIndex: 40 }}
         >
           <div
-            inert={!dirty && !justSaved}
-            className="pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-xl backdrop-blur transition-[opacity,transform] duration-[220ms]"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-xl backdrop-blur transition-all duration-300"
             style={{
               transform: dirty || justSaved ? "translateY(0)" : "translateY(150%)",
               opacity: dirty || justSaved ? 1 : 0,
             }}
           >
             {justSaved ? (
-              <span role="status" className="flex items-center gap-2 px-2 text-sm font-medium text-primary">
+              <span className="flex items-center gap-2 px-2 text-sm font-medium text-primary">
                 <Check className="h-4 w-4" />
                 设置已保存
               </span>
